@@ -55,6 +55,27 @@ interface CanvasProps {
   unitSystem: UnitSystem;
 }
 
+export const COMPONENT_MIN_DIMS: Record<string, { w: number; h: number }> = {
+  cooling_tower: { w: 240, h: 165 },
+  chiller: { w: 250, h: 175 },
+  pump: { w: 205, h: 120 },
+  fancoil: { w: 230, h: 135 },
+  valve_control: { w: 175, h: 85 },
+  valve_balancing: { w: 175, h: 85 },
+  valve_manual: { w: 200, h: 90 },
+  expansion_tank: { w: 185, h: 85 },
+  header_supply: { w: 200, h: 90 },
+  header_return: { w: 200, h: 90 },
+};
+
+export const getEffectiveDims = (comp: SystemComponent) => {
+  const minDim = COMPONENT_MIN_DIMS[comp.type] || { w: 180, h: 100 };
+  return {
+    w: Math.max(comp.width || minDim.w, minDim.w),
+    h: Math.max(comp.height || minDim.h, minDim.h),
+  };
+};
+
 export const Canvas: React.FC<CanvasProps> = ({
   components,
   pipes,
@@ -102,9 +123,10 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Get absolute world coordinate of a port
   const getPortWorldPos = (comp: SystemComponent, port: Port) => {
+    const dims = getEffectiveDims(comp);
     return {
-      x: comp.x + comp.width * port.xRel,
-      y: comp.y + comp.height * port.yRel,
+      x: comp.x + dims.w * port.xRel,
+      y: comp.y + dims.h * port.yRel,
     };
   };
 
@@ -650,6 +672,8 @@ export const Canvas: React.FC<CanvasProps> = ({
             icon = <Layers className="w-4 h-4 text-cyan-300" />;
           }
 
+          const dims = getEffectiveDims(comp);
+
           return (
             <div
               key={comp.id}
@@ -659,8 +683,8 @@ export const Canvas: React.FC<CanvasProps> = ({
               style={{
                 left: `${comp.x}px`,
                 top: `${comp.y}px`,
-                width: `${comp.width}px`,
-                height: `${comp.height}px`,
+                width: `${dims.w}px`,
+                height: `${dims.h}px`,
               }}
             >
               {/* Cabeçalho do Equipamento */}
@@ -731,65 +755,57 @@ export const Canvas: React.FC<CanvasProps> = ({
               </div>
 
               {/* Corpo com Telemetria Termo-Hidráulica em Tempo Real */}
-              <div className="p-2 flex-1 flex flex-col justify-center text-[11px] font-mono text-slate-300 space-y-0.5">
+              <div className="p-2 flex-1 flex flex-col justify-center text-[10.5px] font-mono text-slate-300 space-y-1">
                 {comp.type === 'cooling_tower' && (
-                  <>
+                  <div className="space-y-1">
                     {/* Temperatura Ambiente & Bulbo Úmido da Torre */}
-                    <div className="flex justify-between bg-slate-950/70 px-1.5 py-0.5 rounded border border-slate-800/80 mb-0.5">
-                      <span className="text-slate-400 font-sans text-[9.5px]">T. Ambiente (TBS):</span>
-                      <span className="text-amber-300 font-bold text-[10px]">
-                        {formatTemperature((comp.data as any).dryBulbTempC ?? 32.0, unitSystem)}
-                        <span className="text-slate-400 font-normal ml-1">
-                          (TBU: {formatTemperature((comp.data as any).wetBulbTempC ?? 24.0, unitSystem)})
-                        </span>
+                    <div className="flex items-center justify-between bg-slate-950/70 px-2 py-0.5 rounded border border-slate-800/80">
+                      <span className="text-slate-400 font-sans text-[9px] tracking-tight">Ar Externo:</span>
+                      <span className="text-amber-300 font-bold text-[9.5px]">
+                        TBS {((comp.data as any).dryBulbTempC ?? 32.0).toFixed(1)}°C · TBU {((comp.data as any).wetBulbTempC ?? 24.0).toFixed(1)}°C
                       </span>
                     </div>
                     {/* Temperaturas de Entrada e Saída d'Água */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Água In (Quente):</span>
-                      <span className="text-orange-300 font-bold">
-                        {cRes ? formatTemperature(cRes.tempInC, unitSystem) : '34.5 °C'}
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Água In / Out:</span>
+                      <span className="font-bold flex items-center gap-1">
+                        <span className="text-orange-300">{cRes ? formatTemperature(cRes.tempInC, unitSystem) : '34.5 °C'}</span>
+                        <span className="text-slate-500 font-normal">→</span>
+                        <span className="text-emerald-400">{cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '28.8 °C'}</span>
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Água Out (Fria):</span>
-                      <span className="text-emerald-400 font-bold">
-                        {cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '28.8 °C'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Salto Térmico (ΔT):</span>
-                      <span className="text-slate-200">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Salto Térmico (ΔT):</span>
+                      <span className="text-slate-200 font-bold">
                         {((cRes ? Math.abs(cRes.tempInC - cRes.tempOutC) : 5.7)).toFixed(1)} °C
                       </span>
                     </div>
                     {/* Rejeição Térmica na Torre */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Rejeição Torre:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Rejeição Torre:</span>
                       <span className="text-orange-400 font-bold">
                         {cRes?.heatRejectionTR !== undefined
                           ? `${cRes.heatRejectionTR.toFixed(1)} TR`
                           : cRes?.powerCoolingKW
                           ? `${(cRes.powerCoolingKW / 3.51685).toFixed(1)} TR`
                           : '42.7 TR'}
-                        <span className="text-[9px] text-slate-400 font-normal">
-                          {' '}
+                        <span className="text-[9px] text-slate-400 font-normal ml-1">
                           ({(cRes?.heatRejectionKW ?? cRes?.powerCoolingKW ?? 150).toFixed(0)} kW)
                         </span>
                       </span>
                     </div>
                     {/* Vazão de Condensação */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Vazão Condensação:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Vazão Condensação:</span>
                       <span className="text-blue-300 font-bold">
                         {cRes ? formatFlowShort(cRes.flowLps, unitSystem) : '7.5 L/s'}
                       </span>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {comp.type === 'chiller' && (
-                  <>
+                  <div className="space-y-0.5">
                     {cRes?.isOverloaded && (
                       <div className="bg-red-950/90 border border-red-500/80 text-red-200 text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-between mb-0.5 animate-pulse">
                         <span className="flex items-center gap-1">
@@ -800,97 +816,101 @@ export const Canvas: React.FC<CanvasProps> = ({
                       </div>
                     )}
                     {/* Evaporador (Água Gelada In / Out) */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Gelada (Ret → Sup):</span>
-                      <span className={`font-bold ${cRes?.isOverloaded ? 'text-amber-300' : 'text-cyan-300'}`}>
-                        {cRes ? formatTemperature(cRes.tempInC, unitSystem) : '12.0 °C'} → {cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '7.0 °C'}
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Gelada (In → Out):</span>
+                      <span className={`font-bold flex items-center gap-1 ${cRes?.isOverloaded ? 'text-amber-300' : 'text-cyan-300'}`}>
+                        <span>{cRes ? formatTemperature(cRes.tempInC, unitSystem) : '12.0 °C'}</span>
+                        <span className="text-slate-500 font-normal">→</span>
+                        <span>{cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '7.0 °C'}</span>
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Carga Evaporador:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Carga Evaporador:</span>
                       <span className={`font-bold ${cRes?.isOverloaded ? 'text-red-400' : 'text-cyan-300'}`}>
                         {cRes?.coolingTR !== undefined
                           ? `${cRes.coolingTR.toFixed(1)} TR`
                           : cRes?.powerCoolingKW
                           ? `${(cRes.powerCoolingKW / 3.51685).toFixed(1)} TR`
                           : '34.1 TR'}
-                        <span className="text-[9px] text-slate-400 font-normal">
-                          {' '}
+                        <span className="text-[9px] text-slate-400 font-normal ml-1">
                           ({cRes?.loadPercent ? cRes.loadPercent.toFixed(0) : '0'}%)
                         </span>
                       </span>
                     </div>
                     {/* Condensador (Água Condensação In / Out) */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Cond. (In → Out):</span>
-                      <span className="text-orange-300 font-bold">
-                        {formatTemperature(cRes?.condenserTempInC ?? 28.8, unitSystem)} → {formatTemperature(cRes?.condenserTempOutC ?? 34.5, unitSystem)}
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Cond. (In → Out):</span>
+                      <span className="text-orange-300 font-bold flex items-center gap-1">
+                        <span>{formatTemperature(cRes?.condenserTempInC ?? 28.8, unitSystem)}</span>
+                        <span className="text-slate-500 font-normal">→</span>
+                        <span>{formatTemperature(cRes?.condenserTempOutC ?? 34.5, unitSystem)}</span>
                       </span>
                     </div>
                     {/* Rejeição no Condensador */}
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Rejeição Cond.:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Rejeição Cond.:</span>
                       <span className="text-orange-400 font-bold">
                         {cRes?.condenserHeatRejectionTR !== undefined
                           ? `${cRes.condenserHeatRejectionTR.toFixed(1)} TR`
                           : cRes?.condenserHeatRejectionKW
                           ? `${(cRes.condenserHeatRejectionKW / 3.51685).toFixed(1)} TR`
                           : '42.0 TR'}
-                        <span className="text-[9px] text-slate-400 font-normal">
-                          {' '}
+                        <span className="text-[9px] text-slate-400 font-normal ml-1">
                           ({(cRes?.condenserHeatRejectionKW ?? 148).toFixed(0)} kW)
                         </span>
                       </span>
                     </div>
                     {/* Vazões Operacionais */}
-                    <div className="flex justify-between pt-0.5 border-t border-slate-800/60">
-                      <span className="text-slate-400 font-sans text-[10px]">Vazão Gelada / Cond:</span>
-                      <span className="text-blue-300 font-mono text-[10px]">
+                    <div className="flex justify-between items-center pt-0.5 border-t border-slate-800/60 text-[10px]">
+                      <span className="text-slate-400 font-sans">Vazão Gelada / Cond:</span>
+                      <span className="text-blue-300 font-mono text-[9.5px]">
                         {cRes ? formatFlowShort(cRes.flowLps, unitSystem) : '6.0 L/s'} / {formatFlowShort(cRes?.condenserFlowLps ?? 7.5, unitSystem)}
                       </span>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {comp.type === 'pump' && (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Temp. da Água:</span>
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Temp. da Água:</span>
                       <span className={`${(cRes?.tempInC ?? 12) > 20 ? 'text-orange-300' : 'text-cyan-300'} font-bold`}>
                         {cRes ? formatTemperature(cRes.tempInC, unitSystem) : '12.0 °C'}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Velocidade (VFD):</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Velocidade (VFD):</span>
                       <span className="text-amber-300 font-bold">
                         {(comp.data as any).speedPercent}%
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Vazão:</span>
-                      <span className="text-blue-300">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Vazão:</span>
+                      <span className="text-blue-300 font-bold">
                         {cRes ? formatFlowShort(cRes.flowLps, unitSystem) : '0 L/s'}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Pressão/Head:</span>
-                      <span className="text-slate-200">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Pressão / Head:</span>
+                      <span className="text-slate-200 font-bold">
                         {cRes ? formatPressureShort(Math.abs(cRes.pressureDropKPa), unitSystem) : '0 kPa'}
                       </span>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {comp.type === 'fancoil' && (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Gelada (In → Out):</span>
-                      <span className="text-cyan-300 font-bold">
-                        {cRes ? formatTemperature(cRes.tempInC, unitSystem) : '7.0 °C'} → {cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '12.0 °C'}
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Gelada (In → Out):</span>
+                      <span className="text-cyan-300 font-bold flex items-center gap-1">
+                        <span>{cRes ? formatTemperature(cRes.tempInC, unitSystem) : '7.0 °C'}</span>
+                        <span className="text-slate-500 font-normal">→</span>
+                        <span>{cRes ? formatTemperature(cRes.tempOutC, unitSystem) : '12.0 °C'}</span>
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Temp. Sala:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Temp. Sala:</span>
                       <span className="text-indigo-300 font-bold">
                         {cRes?.currentRoomTempC
                           ? formatTemperature(cRes.currentRoomTempC, unitSystem)
@@ -900,23 +920,22 @@ export const Canvas: React.FC<CanvasProps> = ({
                         </span>
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Carga Térmica:</span>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Carga Térmica:</span>
                       <span className="text-indigo-300 font-bold">
                         {(((comp.data as any).roomHeatLoadKW || 0) / 3.51685).toFixed(1)} TR
-                        <span className="text-[9px] text-slate-400 font-normal">
-                          {' '}
+                        <span className="text-[9px] text-slate-400 font-normal ml-1">
                           ({(comp.data as any).roomHeatLoadKW} kW)
                         </span>
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans text-[10px]">Vazão Gelada:</span>
-                      <span className="text-blue-300">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-400 font-sans">Vazão Gelada:</span>
+                      <span className="text-blue-300 font-bold">
                         {cRes ? formatFlowShort(cRes.flowLps, unitSystem) : '0 L/s'}
                       </span>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {comp.type === 'valve_manual' && (
@@ -1064,8 +1083,8 @@ export const Canvas: React.FC<CanvasProps> = ({
                         : 'hover:scale-125'
                     }`}
                     style={{
-                      left: `${comp.width * port.xRel}px`,
-                      top: `${comp.height * port.yRel}px`,
+                      left: `${dims.w * port.xRel}px`,
+                      top: `${dims.h * port.yRel}px`,
                     }}
                     title={`${port.label} (${port.type.toUpperCase()}) - Trava Pontual (Point Lock)`}
                   >
