@@ -1,0 +1,7 @@
+{
+  "name": "Hydronic Chilled Water Simulator",
+  "description": "Simulador interativo de sistemas de água gelada e condensação HVAC com chillers, torres de resfriamento, bombas e tubulações.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
