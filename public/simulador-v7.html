@@ -180,11 +180,15 @@ function linkParams(L,fl){
   if(c.type==='pump'){
     const Hr=p.Hr*fl.rho*G/1000,H0=Math.max(p.H0,p.Hr*1.01)*fl.rho*G/1000;
     const k=(H0-Hr)/(p.Qr*p.Qr),s=p.on?Math.max(0,p.speed)/100:0;
+    if(!p.on||s===0){// bomba parada: rotor livre deixa passar no sentido direto com perda alta; ou bloqueia
+      if(p.offMode==='block')return{G:0,Rf:1e7,Rr:1e7};
+      return{G:0,Rf:Math.max(k,H0/(p.Qr*p.Qr)),Rr:1e7}}
     return{G:s*s*H0,Rf:Math.max(k,1e-6),Rr:1e7};// Rr = retenção
   }
   if(c.type==='valve'){const kv=valveKv(p);const R=100*sg/(kv*kv);return{G:0,Rf:R,Rr:R}}
-  if(c.type==='resist'){const R=p.dpN/(p.qN*p.qN)/Math.pow(Math.max(0.02,1-(p.clog||0)/100),2);return{G:0,Rf:R,Rr:R}}
-  const R=p.dpN/(p.qN*p.qN);return{G:0,Rf:R,Rr:R};// chiller, carga, fancoil
+  // ΔP de catálogo é dado com água: em regime turbulento ΔP ∝ ρ na mesma vazão (efeito da viscosidade do glicol não incluído)
+  if(c.type==='resist'){const R=sg*p.dpN/(p.qN*p.qN)/Math.pow(Math.max(0.02,1-(p.clog||0)/100),2);return{G:0,Rf:R,Rr:R}}
+  const R=sg*p.dpN/(p.qN*p.qN);return{G:0,Rf:R,Rr:R};// chiller, carga, fancoil
 }
 function gq(x,R){return x/Math.sqrt(R*(Math.abs(x)+X0))}
 function dgq(x,R){const ax=Math.abs(x),a=ax+X0;return (ax/2+X0)/(Math.sqrt(R)*Math.pow(a,1.5))}
@@ -458,6 +462,7 @@ function upP(){const el=document.getElementById('props');
   const P='sel.props';
   if(c.type==='pump'){
     h+='<div class="prop"><label>Estado</label><select onchange="sel.props.on=this.value===\'1\';changed()"><option value="1"'+(p.on?' selected':'')+'>Ligada</option><option value="0"'+(!p.on?' selected':'')+'>Desligada</option></select></div>';
+    h+='<div class="prop"><label>Quando parada</label><select onchange="sel.props.offMode=this.value;changed()"><option value="pass"'+(p.offMode!=='block'?' selected':'')+'>Deixa passar (rotor livre, perda alta)</option><option value="block"'+(p.offMode==='block'?' selected':'')+'>Bloqueia (registro fechado)</option></select></div>';
     h+='<div class="row2">'+inp('Vazão nominal (m³/h)','Qr',p.Qr,'1',P)+inp('Altura nominal (mca)','Hr',p.Hr,'0.5',P)+'</div>';
     h+='<div class="row2">'+inp('Shutoff Q=0 (mca)','H0',p.H0,'0.5',P)+inp('Rotação (%)','speed',p.speed,'1',P)+'</div>';
     if(r.q!==undefined)h+='<div class="res">Ponto de operação: <b>'+fmt(r.q)+' m³/h</b> @ <b>'+fmt(r.head/kPa1m(),1)+' mca</b> ('+fmt(r.head,0)+' kPa)<br>'+fmt(100*r.q/p.Qr,0)+'% da vazão nominal</div>';
