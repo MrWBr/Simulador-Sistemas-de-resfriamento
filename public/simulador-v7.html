@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Hidráulico v7</title>
+<meta name="claude:search" content="Simulador de rede hidráulica de água gelada em regime permanente. O usuário monta bombas, chillers, cargas, válvulas e tubos num canvas e vê vazões, perdas de carga e alarmes de vazão mínima. Interface escura estilo diagrama P&amp;ID, com comparação de cenários.">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Calibri,'Segoe UI',Arial,sans-serif;background:#0a0e14;color:#c9d1d9;overflow:hidden;user-select:none;font-size:12px;display:flex;flex-direction:column;height:100vh;height:100dvh}
+.top{background:#4F2170;min-height:40px;display:flex;align-items:center;padding:4px 10px;gap:6px;flex-wrap:wrap}
+.top h1{color:#fff;font-size:14px;white-space:nowrap}
+.sep{width:1px;height:22px;background:#ffffff30;flex-shrink:0}
+.mode button,.btn{padding:5px 9px;border:none;border-radius:3px;font-size:11px;cursor:pointer;color:#fff;background:#ffffff20}
+.mode button.active{background:#E18719}
+.btn.bg{background:#238636}.btn.bo{background:#9e6a03}.btn.bb{background:#1f6feb}
+.top select{background:#ffffff20;color:#fff;border:none;border-radius:3px;padding:4px;font-size:11px}
+.top select option{color:#000}
+.info{color:#ffd8a8;font-size:11px;margin-left:auto;white-space:nowrap}
+.wrap{display:flex;flex:1;min-height:0;position:relative}
+.pal{width:170px;background:#0d1117;border-right:1px solid #1b2028;overflow-y:auto;padding:8px;flex-shrink:0}
+.pal h2,.rp h2{color:#E18719;font-size:11px;margin:8px 0 3px;border-bottom:1px solid #1b2028;padding-bottom:2px;text-transform:uppercase}
+.ci{display:flex;flex-direction:column;padding:6px;margin:3px 0;border-radius:3px;cursor:pointer;border:1px solid #1b2028;background:#0a0e14;font-size:11px}
+.ci:hover{background:#161b22;border-color:#30363d}
+.ci.sel{background:#1a1230;border-color:#E18719}
+.ci b{color:#e6edf3}.ci i{font-style:normal;color:#6e7681;font-size:10px}
+.mid{flex:1;position:relative;overflow:hidden;touch-action:none}
+canvas#main{display:block}
+.zoomb{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
+.zoomb button{width:32px;height:32px;border-radius:4px;border:1px solid #30363d;background:#161b22;color:#c9d1d9;font-size:15px;cursor:pointer}
+.rp{width:290px;background:#0d1117;border-left:1px solid #1b2028;overflow-y:auto;padding:8px;flex-shrink:0}
+.mt{display:inline-block;width:48%;margin:2px 0;padding:4px 6px;background:#0a0e14;border-radius:2px;border-left:2px solid #4F2170;vertical-align:top}
+.mt .lb{font-size:9px;color:#6e7681;text-transform:uppercase}.mt .vl{font-size:14px;font-weight:bold}
+.sb{margin:3px 0;padding:4px 6px;border-radius:3px;font-size:11px;line-height:1.35}
+.sok{background:rgba(63,185,80,.08);border:1px solid #238636;color:#3fb950}
+.swn{background:rgba(210,153,34,.08);border:1px solid #9e6a03;color:#d29922}
+.sbd{background:rgba(248,81,73,.08);border:1px solid #da3633;color:#f85149}
+.sin{background:rgba(88,166,255,.06);border:1px solid #1f6feb;color:#79c0ff}
+.prop{margin:4px 0}.prop label{font-size:10px;color:#8b949e;display:block}
+.prop input,.prop select{width:100%;padding:4px 5px;background:#161b22;border:1px solid #30363d;border-radius:2px;color:#c9d1d9;font-size:12px;margin-top:1px}
+.row2{display:flex;gap:6px}.row2 .prop{flex:1}
+.res{font-size:11px;background:#161b22;border-radius:3px;padding:5px 6px;margin:4px 0;line-height:1.5}
+.res b{color:#e6edf3}
+table.t{width:100%;border-collapse:collapse;font-size:11px;margin:3px 0}
+table.t td,table.t th{padding:2px 3px;border-bottom:1px solid #1b2028;text-align:right}
+table.t td:first-child,table.t th:first-child{text-align:left}
+table.t th{color:#8b949e;font-weight:normal;font-size:10px}
+.up{color:#3fb950}.dn{color:#f85149}
+.bar{height:6px;background:#E18719;border-radius:2px;margin-top:1px}
+.ctx{position:fixed;background:#161b22;border:1px solid #30363d;border-radius:4px;padding:3px 0;z-index:50;min-width:140px;display:none}
+.ctx div{padding:6px 12px;font-size:12px;cursor:pointer}.ctx div:hover{background:#21262d}
+.toast{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(79,33,112,.95);color:#fff;padding:5px 14px;border-radius:4px;font-size:12px;z-index:10;display:none;pointer-events:none}
+.help{font-size:11px;color:#8b949e;line-height:1.55;padding:6px;background:#161b22;border-radius:3px}
+.help b{color:#E18719}
+.mob{display:none}
+@media (max-width:900px){
+  .mob{display:inline-block}
+  .pal,.rp{position:absolute;top:0;bottom:0;z-index:20;display:none;box-shadow:0 0 20px #000}
+  .pal{left:0}.rp{right:0;width:min(320px,92vw)}
+  .pal.open,.rp.open{display:block}
+  .info{display:none}
+  .top h1,.top .sep{display:none}
+  .top{gap:4px;padding:4px}
+  .mode button,.btn{padding:5px 6px;font-size:11px}
+  .top select{max-width:150px}
+}
+</style>
+</head>
+<body>
+<div class="top">
+<h1>⚡ Simulador Hidráulico v7</h1><div class="sep"></div>
+<button class="btn mob" onclick="togP('pal')">🧩 Peças</button>
+<div class="mode">
+<button id="mSel" class="active" onclick="setMode('select')">🔲 Mover</button>
+<button id="mWire" onclick="setMode('wire')">〰️ Tubo</button>
+<button id="mDel" onclick="setMode('delete')">✕ Apagar</button>
+</div><div class="sep"></div>
+<select id="fluid" onchange="fluidKey=this.value;changed()" title="Fluido"></select>
+<button class="btn bb" onclick="setBase()" title="Guarda os resultados atuais para comparar depois">📌 Fixar base</button>
+<select id="exSel" onchange="loadEx(this.value);this.value=''"><option value="">📋 Exemplos…</option>
+<option value="paralelo">Primário só — 2 chillers em paralelo</option>
+<option value="simples">Circuito simples (v6)</option>
+<option value="planta">Planta — fluxograma (Fluxograma-2)</option>
+<option value="planta2">Planta — proposta: novo na casa de máquinas</option></select>
+<button class="btn" onclick="exportJ()">💾 Exportar</button>
+<button class="btn" onclick="document.getElementById('fileIn').click()">📂 Abrir</button>
+<input type="file" id="fileIn" accept=".json" style="display:none" onchange="importJ(this)">
+<button class="btn bo" onclick="clearAll()">🗑️</button>
+<button class="btn mob" onclick="togP('rp')">📊 Painel</button>
+<div class="info" id="sBar">Paleta → clique no canvas · 2 = tubo · clique no tubo p/ editar</div>
+</div>
+<div class="wrap">
+<div class="pal" id="pal">
+<h2>⚡ Fontes</h2>
+<div class="ci" data-type="pump"><b>⬆ Bomba</b> <i>curva H×Q, rotação</i></div>
+<div class="ci" data-type="tank"><b>◫ Tanque / Expansão</b> <i>referência de pressão</i></div>
+<h2>❄️ Resfriamento</h2>
+<div class="ci" data-type="chiller"><b>❄ Chiller (evaporador)</b> <i>ΔP nominal, vazão mín.</i></div>
+<h2>🔥 Cargas</h2>
+<div class="ci" data-type="load"><b>⚡ Carga / Trocador</b> <i>ΔP nominal, kW</i></div>
+<div class="ci" data-type="fancoil"><b>〰 Fancoil</b> <i>ΔP nominal, kW</i></div>
+<h2>🔧 Controle / Perdas</h2>
+<div class="ci" data-type="valve"><b>◇ Válvula</b> <i>Kvs, abertura %</i></div>
+<div class="ci" data-type="resist"><b>▦ Filtro / Perda local</b> <i>ΔP nominal, obstrução</i></div>
+<h2>📦 Conexões</h2>
+<div class="ci" data-type="tee"><b>⊤ Tê</b> <i>3 portas</i></div>
+<div class="ci" data-type="cross"><b>✚ Cruzeta</b> <i>4 portas</i></div>
+<div class="ci" data-type="elbow"><b>⌐ Cotovelo</b> <i>2 portas</i></div>
+<div class="ci" data-type="junc"><b>● Nó / junção</b> <i>até 8 tubos</i></div>
+<h2>⌨️ Atalhos</h2>
+<div class="help"><b>R</b> rotacionar · <b>D</b> duplicar<br><b>Del</b> apagar · <b>Esc</b> cancelar<br><b>1/2/3</b> modos · <b>F</b> enquadrar<br><b>G</b> grid · roda = zoom</div>
+</div>
+<div class="mid" id="cWrap"><canvas id="main"></canvas><div class="toast" id="toast"></div>
+<div class="zoomb"><button onclick="zoomBy(1.2)">+</button><button onclick="zoomBy(1/1.2)">−</button><button onclick="fitV()">⤢</button></div></div>
+<div class="rp" id="rp">
+<h2>📝 Propriedades</h2><div id="props"><span style="color:#6e7681">Selecione um componente ou tubo</span></div>
+<h2>📊 Circuito</h2>
+<div class="mt"><div class="lb">Vazão bombas</div><div class="vl" id="rQ">—</div></div>
+<div class="mt"><div class="lb">Vazão chillers</div><div class="vl" id="rQc">—</div></div>
+<div class="mt"><div class="lb">Carga atendida</div><div class="vl" id="rL">—</div></div>
+<div class="mt"><div class="lb">Convergência</div><div class="vl" id="rCv" style="font-size:11px">—</div></div>
+<h2>🔍 Diagnóstico</h2><div id="rD"><div class="sb swn">Monte o circuito ou carregue um exemplo</div></div>
+<h2>📉 Onde está a perda de carga</h2><div id="rLoss" class="help">—</div>
+<h2>⚖️ Comparação com a base</h2><div id="rCmp" class="help">Clique em <b>📌 Fixar base</b>, altere o circuito (ex.: tubos em paralelo) e compare aqui.</div>
+<h2>ℹ️ Como o cálculo funciona</h2>
+<div class="help">Rede resolvida por Newton-Raphson nos nós (conservação de massa em cada nó). Tubos: Darcy-Weisbach com fator de atrito de Swamee-Jain recalculado a cada iteração + perdas localizadas (ΣK). Equipamentos: ΔP = ΔP<sub>nom</sub>·(Q/Q<sub>nom</sub>)². Bomba: curva parabólica H = H₀·n² − k·Q² com retenção. Sem tanque, as pressões são relativas. Regime permanente, sem dinâmica.</div>
+</div></div>
+<div class="ctx" id="ctxM">
+<div onclick="ctxA('ren')">✏️ Renomear</div>
+<div onclick="ctxA('dup')">📋 Duplicar</div>
+<div onclick="ctxA('rot')">🔄 Rotacionar</div>
+<div onclick="ctxA('tog')">🔧 Ligar/Desligar · Abrir/Fechar</div>
+<div onclick="ctxA('del')">🗑️ Apagar</div></div>
+<script>
+// =====================================================================
+// FÍSICA — independente da interface (testável isoladamente)
+// Unidades internas: vazão m³/h, pressão kPa
+// =====================================================================
+const G=9.80665;
+const FLUIDS={
+  agua:{n:'Água ~10 °C',rho:999.7,nu:1.31e-6,cp:4.19},
+  agua30:{n:'Água ~30 °C (condensação)',rho:995.6,nu:0.80e-6,cp:4.18},
+  meg25:{n:'Etilenoglicol 25% (~0 °C)',rho:1040,nu:3.0e-6,cp:3.70},
+  meg35:{n:'Etilenoglicol 35% (~-2 °C)',rho:1055,nu:4.6e-6,cp:3.50},
+  mpg30:{n:'Propilenoglicol 30% (~0 °C)',rho:1030,nu:5.5e-6,cp:3.80}};
+// Diâmetros internos aproximados — aço carbono Sch 40
+const PIPES=[['DN25 (1")',26.6],['DN32 (1¼")',35.1],['DN40 (1½")',40.9],['DN50 (2")',52.5],['DN65 (2½")',62.7],['DN80 (3")',77.9],['DN100 (4")',102.3],['DN125 (5")',128.2],['DN150 (6")',154.1],['DN200 (8")',202.7],['DN250 (10")',254.5],['DN300 (12")',303.2]];
+const FITTING=new Set(['tee','cross','elbow','junc']);
+const TWO_PORT=new Set(['pump','chiller','load','fancoil','valve','resist']);
+const X0=1e-3; // kPa — suavização perto de vazão zero
+
+function frictionF(Re,relRough){
+  const sj=r=>{const l=Math.log10(relRough/3.7+5.74/Math.pow(r,0.9));return 0.25/(l*l)};
+  if(Re<1)return 64;
+  if(Re<2000)return 64/Re;
+  if(Re<4000){const a=(Re-2000)/2000;return (1-a)*0.032+a*sj(4000)}
+  return sj(Re);
+}
+// Perda num tubo (kPa) para vazão total q (m³/h) dividida em n tubos iguais
+function pipeLoss(w,q,fl){
+  const n=Math.max(1,w.n||1),D=w.di/1000,A=Math.PI*D*D/4;
+  const v=Math.abs(q)/n/3600/A,Re=v*D/fl.nu;
+  const f=frictionF(Re,(w.eps||0.045)/w.di);
+  const dp=(f*w.L/D+(w.K||0))*fl.rho*v*v/2/1000;
+  return {v,Re,f,dp};
+}
+function pipeR(w,q,fl){
+  // R efetivo = ΔP/q² avaliado na vazão atual (piso para evitar R infinito em regime laminar)
+  const D=w.di/1000,A=Math.PI*D*D/4,qmin=0.05*A*3600*Math.max(1,w.n||1);
+  const qq=Math.max(Math.abs(q),qmin);return Math.max(1e-9,pipeLoss(w,qq,fl).dp/(qq*qq));
+}
+function valveKv(p){
+  const x=Math.max(0,Math.min(100,p.open))/100;if(x<=0)return 0;
+  return p.char==='eq'?p.kvs*Math.pow(50,x-1):p.kvs*x;
+}
+function linkParams(L,fl){
+  const c=L.c,p=c?c.props:null,sg=fl.rho/1000;
+  if(L.kind==='pipe')return{G:0,Rf:pipeR(L.w,L.q,fl),Rr:pipeR(L.w,L.q,fl)};
+  if(c.type==='pump'){
+    const Hr=p.Hr*fl.rho*G/1000,H0=Math.max(p.H0,p.Hr*1.01)*fl.rho*G/1000;
+    const k=(H0-Hr)/(p.Qr*p.Qr),s=p.on?Math.max(0,p.speed)/100:0;
+    return{G:s*s*H0,Rf:Math.max(k,1e-6),Rr:1e7};// Rr = retenção
+  }
+  if(c.type==='valve'){const kv=valveKv(p);const R=100*sg/(kv*kv);return{G:0,Rf:R,Rr:R}}
+  if(c.type==='resist'){const R=p.dpN/(p.qN*p.qN)/Math.pow(Math.max(0.02,1-(p.clog||0)/100),2);return{G:0,Rf:R,Rr:R}}
+  const R=p.dpN/(p.qN*p.qN);return{G:0,Rf:R,Rr:R};// chiller, carga, fancoil
+}
+function gq(x,R){return x/Math.sqrt(R*(Math.abs(x)+X0))}
+function dgq(x,R){const ax=Math.abs(x),a=ax+X0;return (ax/2+X0)/(Math.sqrt(R)*Math.pow(a,1.5))}
+
+function solveNetwork(comps,wires,fl){
+  const out={ok:true,iter:0,res:0,links:[],nodeH:[],noRef:false,portNode:{}};
+  // 1) nós = portas, unidas dentro das conexões (tê, cruzeta, cotovelo)
+  const par={};const find=k=>{while(par[k]!==k){par[k]=par[par[k]];k=par[k]}return k};
+  const mk=k=>{if(par[k]===undefined)par[k]=k};
+  comps.forEach(c=>TC[c.type].ports.forEach((_,i)=>mk(c.id+':'+i)));
+  comps.forEach(c=>{if(FITTING.has(c.type))TC[c.type].ports.forEach((_,i)=>{if(i){const a=find(c.id+':0'),b=find(c.id+':'+i);if(a!==b)par[a]=b}})});
+  const idx={};let N=0;
+  Object.keys(par).forEach(k=>{const r=find(k);if(idx[r]===undefined)idx[r]=N++;out.portNode[k]=idx[r]});
+  const node=(cid,p)=>out.portNode[cid+':'+p];
+  // 2) ligações
+  const links=[];
+  wires.forEach(w=>{const u=node(w.fa,w.fp),v=node(w.ta,w.tp);if(u===undefined||v===undefined)return;
+    links.push({kind:'pipe',w,u,v,q:5,active:u!==v})});
+  comps.forEach(c=>{if(!TWO_PORT.has(c.type))return;
+    const active=!(c.type==='valve'&&valveKv(c.props)<=0);
+    links.push({kind:'comp',c,u:node(c.id,0),v:node(c.id,1),q:c.type==='pump'?c.props.Qr:5,active})});
+  out.links=links;
+  // 3) referências de pressão: tanques; senão 1 nó por sub-rede
+  const fixed=new Array(N).fill(null);
+  comps.forEach(c=>{if(c.type==='tank'){const n=node(c.id,0);if(n!==undefined)fixed[n]=c.props.p}});
+  const cp={};const cf=i=>{while(cp[i]!==i){cp[i]=cp[cp[i]];i=cp[i]}return i};
+  for(let i=0;i<N;i++)cp[i]=i;
+  links.forEach(l=>{if(l.active){const a=cf(l.u),b=cf(l.v);if(a!==b)cp[a]=b}});
+  const grpHasRef={};for(let i=0;i<N;i++)if(fixed[i]!==null)grpHasRef[cf(i)]=true;
+  for(let i=0;i<N;i++){const g=cf(i);if(!grpHasRef[g]){fixed[i]=0;grpHasRef[g]=true;
+    if(links.some(l=>l.active&&(l.u===i||l.v===i)))out.noRef=true}}
+  const free=[],fi=new Array(N).fill(-1);
+  for(let i=0;i<N;i++)if(fixed[i]===null){fi[i]=free.length;free.push(i)}
+  const H=new Float64Array(N);for(let i=0;i<N;i++)H[i]=fixed[i]===null?0:fixed[i];
+  const act=links.filter(l=>l.active);
+  const M=free.length;
+  // vazão de cada ligação em função da diferença de pressão; nos tubos o fator de atrito
+  // é recalculado de forma consistente (ponto fixo q -> R(q) -> q)
+  const flowOf=(l,P,x)=>{let R=x>=0?P.Rf:P.Rr,q=gq(x,R);
+    if(l.kind==='pipe'){for(let k=0;k<6;k++){const Rn=pipeR(l.w,q,fl);if(Math.abs(Rn-R)<1e-6*R)break;R=Rn;q=gq(x,R)}}
+    return[q,dgq(x,R)]};
+  const evalF=(Hv,par,withJ)=>{const F=new Float64Array(M),J=withJ?Array.from({length:M},()=>new Float64Array(M)):null;
+    act.forEach((l,j)=>{const P=par[j],x=Hv[l.u]-Hv[l.v]+P.G,[q,d]=flowOf(l,P,x);if(withJ)l.q=q;
+      const a=fi[l.u],b=fi[l.v];
+      if(a>=0){F[a]-=q;if(J){J[a][a]-=d;if(b>=0)J[a][b]+=d}}
+      if(b>=0){F[b]+=q;if(J){J[b][b]-=d;if(a>=0)J[b][a]+=d}}});return[F,J]};
+  const nrm=F=>{let m=0;for(let i=0;i<F.length;i++)m+=F[i]*F[i];return Math.sqrt(m)};
+  const LP=act.map(l=>linkParams(l,fl));// parâmetros fixos (tubos recalculam R dentro de flowOf)
+  let it=0,res=0;
+  for(it=0;it<200;it++){
+    const[F,J]=evalF(H,LP,true);res=nrm(F);
+    if(res<1e-7||M===0)break;
+    const dx=gauss(J,Array.from(F,v=>-v));if(!dx){out.ok=false;break}
+    let alpha=1,best=null;
+    for(let k=0;k<20;k++){const Ht=Float64Array.from(H);free.forEach((n,i)=>Ht[n]+=alpha*dx[i]);
+      const r=nrm(evalF(Ht,LP,false)[0]);if(r<res*(1-1e-4*alpha)){best=Ht;break}alpha/=2}
+    if(!best){const Ht=Float64Array.from(H);free.forEach((n,i)=>Ht[n]+=alpha*dx[i]);best=Ht}
+    H.set(best);
+  }
+  act.forEach((l,j)=>{const P=LP[j];l.q=flowOf(l,P,H[l.u]-H[l.v]+P.G)[0]});
+  links.forEach(l=>{if(!l.active)l.q=0;l.dp=H[l.u]-H[l.v]});
+  out.iter=it;out.res=res;out.nodeH=H;out.ok=out.ok&&res<1e-3;
+  return out;
+}
+function gauss(A,b){const n=b.length;const M=A.map((r,i)=>{const x=Array.from(r);x.push(b[i]);return x});
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+    if(Math.abs(M[p][c])<1e-14)return null;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=c+1;r<n;r++){const f=M[r][c]/M[c][c];if(f)for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  const x=new Array(n).fill(0);for(let r=n-1;r>=0;r--){let s=M[r][n];for(let k=r+1;k<n;k++)s-=M[r][k]*x[k];x[r]=s/M[r][r]}return x}
+
+// =====================================================================
+// TIPOS DE COMPONENTE — portas [x,y] locais; porta 0 = ENTRADA, 1 = SAÍDA
+// =====================================================================
+const S=20;
+const TC={
+  pump:{w:40,h:40,color:'#a371f7',dn:'Bomba',ports:[[0,20],[0,-20]],
+    dp:{Qr:110,Hr:30,H0:36,speed:100,on:true},
+    draw:(c,p)=>{c.strokeStyle=p.on===false?'#6e7681':'#a371f7';c.lineWidth=2;c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.stroke();
+      c.fillStyle=c.strokeStyle;c.beginPath();c.moveTo(-5,4);c.lineTo(0,-7);c.lineTo(5,4);c.closePath();c.fill()}},
+  tank:{w:30,h:36,color:'#8b949e',dn:'Tanque',ports:[[0,-18]],dp:{p:150},
+    draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=2;c.beginPath();c.roundRect(-12,-12,24,28,6);c.stroke();
+      c.beginPath();c.moveTo(0,-12);c.lineTo(0,-18);c.stroke();c.fillStyle='#58a6ff40';c.fillRect(-10,2,20,12)}},
+  chiller:{w:50,h:40,color:'#58a6ff',dn:'Chiller',ports:[[0,20],[0,-20]],
+    dp:{dpN:60,qN:55,qMin:30,cap:400,tSup:-2,dtD:5,on:true},
+    draw:(c)=>{c.strokeStyle='#58a6ff';c.lineWidth=2;c.beginPath();c.roundRect(-20,-16,40,32,3);c.stroke();
+      for(let i=0;i<3;i++){c.beginPath();c.moveTo(-12,-8+i*8);c.lineTo(12,-8+i*8);c.stroke()}
+      c.fillStyle='#58a6ff';c.font='bold 9px Calibri';c.textAlign='center';c.fillText('❄',0,-10)}},
+  load:{w:50,h:30,color:'#E18719',dn:'Carga',ports:[[-25,0],[25,0]],dp:{dpN:60,qN:50,kw:300},
+    draw:(c)=>{c.strokeStyle='#E18719';c.lineWidth=2;c.beginPath();c.moveTo(-18,0);
+      for(let i=0;i<3;i++){c.lineTo(-12+i*10,-7);c.lineTo(-6+i*10,7)}c.lineTo(18,0);c.stroke()}},
+  fancoil:{w:50,h:30,color:'#E18719',dn:'Fancoil',ports:[[-25,0],[25,0]],dp:{dpN:30,qN:5,kw:25},
+    draw:(c)=>{c.strokeStyle='#E18719';c.lineWidth=2;c.beginPath();c.moveTo(-18,0);
+      for(let i=0;i<4;i++){c.lineTo(-13+i*8,-7);c.lineTo(-9+i*8,7)}c.lineTo(18,0);c.stroke()}},
+  valve:{w:40,h:24,color:'#3fb950',dn:'Válvula',ports:[[-20,0],[20,0]],dp:{kvs:150,open:100,char:'lin'},
+    draw:(c,p)=>{const col=p.open>0?'#3fb950':'#f85149';c.strokeStyle=col;c.lineWidth=2;
+      c.beginPath();c.moveTo(-14,-7);c.lineTo(14,7);c.lineTo(14,-7);c.lineTo(-14,7);c.closePath();c.stroke()}},
+  resist:{w:40,h:24,color:'#d29922',dn:'Filtro',ports:[[-20,0],[20,0]],dp:{dpN:10,qN:100,clog:0},
+    draw:(c,p)=>{c.strokeStyle=p.clog>30?'#f85149':'#d29922';c.lineWidth=2;c.beginPath();c.rect(-12,-8,24,16);c.stroke();
+      c.beginPath();for(let i=-8;i<=8;i+=4){c.moveTo(i,-8);c.lineTo(i,8)}c.lineWidth=1;c.stroke()}},
+  tee:{w:24,h:24,color:'#8b949e',dn:'Tê',ports:[[-12,0],[12,0],[0,12]],dp:{},
+    draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-11,0);c.lineTo(11,0);c.moveTo(0,0);c.lineTo(0,11);c.stroke()}},
+  cross:{w:24,h:24,color:'#8b949e',dn:'Cruzeta',ports:[[-12,0],[12,0],[0,-12],[0,12]],dp:{},
+    draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-11,0);c.lineTo(11,0);c.moveTo(0,-11);c.lineTo(0,11);c.stroke()}},
+  junc:{w:10,h:10,color:'#8b949e',dn:'Nó',ports:[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],dp:{},
+    draw:(c)=>{c.fillStyle='#8b949e';c.beginPath();c.arc(0,0,3.5,0,7);c.fill()}},
+  elbow:{w:20,h:20,color:'#8b949e',dn:'Cotovelo',ports:[[-10,0],[0,10]],dp:{},
+    draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-9,0);c.lineTo(0,0);c.lineTo(0,9);c.stroke()}},
+};
+const PORTNAME={pump:['Sucção','Recalque'],chiller:['Entrada (retorno)','Saída (gelada)'],load:['Entrada','Saída'],fancoil:['Entrada','Saída'],valve:['Entrada','Saída'],resist:['Entrada','Saída'],tank:['Conexão']};
+const newPipe=()=>({dn:'DN100 (4")',di:102.3,L:10,K:1.5,eps:0.045,n:1});
+</script>
+<script>
+// =====================================================================
+// INTERFACE
+// =====================================================================
+let comps=[],wires=[],nxId=1,mode='select',sel=null,selW=null,fluidKey='agua';
+let dragC=null,dOx=0,dOy=0,panX=0,panY=0,zoom=1,isPan=false,pSx=0,pSy=0,downPt=null;
+let ctxT=null,gridSnap=true,placingType=null;
+let wireSrc=null,wireSrcP=-1,wireMX=0,wireMY=0,wireDrag=false;
+let SOL=null,R={comp:{},wire:{}},BASE=null;
+const cv=document.getElementById('main'),cx=cv.getContext('2d');
+let mSX=0,mSY=0;
+const fsel=document.getElementById('fluid');
+Object.entries(FLUIDS).forEach(([k,f])=>{const o=document.createElement('option');o.value=k;o.textContent='💧 '+f.n;fsel.appendChild(o)});
+
+function resize(){const d=window.devicePixelRatio||1;cv.width=cv.parentElement.clientWidth*d;cv.height=cv.parentElement.clientHeight*d;
+  cv.style.width=cv.parentElement.clientWidth+'px';cv.style.height=cv.parentElement.clientHeight+'px'}
+window.addEventListener('resize',resize);resize();
+try{new ResizeObserver(resize).observe(document.getElementById('cWrap'))}catch(e){}
+const DPR=()=>window.devicePixelRatio||1;
+function sn(v){return gridSnap?Math.round(v/S)*S:v}
+function toW(sx,sy){return[(sx-panX)/zoom,(sy-panY)/zoom]}
+function toast(m,ms){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms||1500)}
+function togP(id){const e=document.getElementById(id);e.classList.toggle('open')}
+const fmt=(v,d=1)=>(v===undefined||v===null||isNaN(v))?'—':v.toFixed(d);
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+
+function getPortsWorld(c){const cfg=TC[c.type],rad=(c.rot||0)*Math.PI/180,co=Math.round(Math.cos(rad)),si=Math.round(Math.sin(rad));
+  return cfg.ports.map(([lx,ly],i)=>({wx:c.x+lx*co-ly*si,wy:c.y+lx*si+ly*co,idx:i}))}
+function portWorld(c,idx){return getPortsWorld(c)[idx]}
+function portUsed(cid,pi){return wires.some(w=>(w.fa===cid&&w.fp===pi)||(w.ta===cid&&w.tp===pi))}
+function nearFreePort(c,wx,wy){const pw=getPortsWorld(c);let best=Infinity,bi=-1;
+  for(let i=0;i<pw.length;i++){if(portUsed(c.id,i))continue;const d=Math.hypot(pw[i].wx-wx,pw[i].wy-wy);if(d<best){best=d;bi=i}}
+  if(bi>=0)return bi;best=Infinity;
+  for(let i=0;i<pw.length;i++){const d=Math.hypot(pw[i].wx-wx,pw[i].wy-wy);if(d<best){best=d;bi=i}}return bi}
+const byId=id=>comps.find(c=>c.id===id);
+
+document.querySelectorAll('.ci').forEach(el=>{el.addEventListener('click',()=>{
+  document.querySelectorAll('.ci').forEach(e=>e.classList.remove('sel'));
+  if(placingType===el.dataset.type){placingType=null;cv.style.cursor='default';toast('Cancelado');return}
+  placingType=el.dataset.type;el.classList.add('sel');cv.style.cursor='copy';
+  document.getElementById('pal').classList.remove('open');toast('Toque/clique no canvas para colocar')})});
+
+function addC(type,x,y,name,props,rot){const id=nxId++;
+  const c={id,type,x:sn(x),y:sn(y),rot:rot||0,name:name||(TC[type].dn+' '+id),props:{...TC[type].dp,...(props||{})}};
+  comps.push(c);return c}
+function addW(a,ap,b,bp,pp){const w={id:nxId++,fa:a.id,fp:ap,ta:b.id,tp:bp,...newPipe(),...(pp||{})};
+  if(pp&&pp.dn&&!pp.di){const d=PIPES.find(p=>p[0]===pp.dn);if(d)w.di=d[1]}wires.push(w);return w}
+function setMode(m){mode=m;sel=null;selW=null;wireDrag=false;wireSrc=null;placingType=null;
+  document.querySelectorAll('.ci').forEach(e=>e.classList.remove('sel'));
+  ['mSel','mWire','mDel'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById({select:'mSel',wire:'mWire',delete:'mDel'}[m]).classList.add('active');
+  cv.style.cursor='default';upP()}
+function rotSel(){if(!sel)return;sel.rot=((sel.rot||0)+90)%360;toast(sel.rot+'°');changed()}
+function delComp(c){wires=wires.filter(w=>w.fa!==c.id&&w.ta!==c.id);comps=comps.filter(x=>x.id!==c.id);if(sel===c)sel=null;changed()}
+
+function route(ax,ay,bx,by){const pts=[[ax,ay]];const dx=bx-ax,dy=by-ay;
+  if(Math.abs(dx)<1&&Math.abs(dy)<1){pts.push([bx,by]);return pts}
+  if(Math.abs(dx)<=1)pts.push([ax,by]);else if(Math.abs(dy)<=1)pts.push([bx,ay]);else{pts.push([bx,ay]);pts.push([bx,by])}
+  return pts}
+function wireSegs(w){const a=byId(w.fa),b=byId(w.ta);if(!a||!b)return null;const pa=portWorld(a,w.fp),pb=portWorld(b,w.tp);
+  if(w.pts&&w.pts.length){// traçado livre: liga porta → pontos → porta com cantos ortogonais
+    const P=[[pa.wx,pa.wy],...w.pts,[pb.wx,pb.wy]],out=[P[0]];
+    for(let i=1;i<P.length;i++){const q=out[out.length-1],r=P[i];
+      if(Math.abs(q[0]-r[0])>1&&Math.abs(q[1]-r[1])>1)out.push([r[0],q[1]]);
+      if(Math.hypot(q[0]-r[0],q[1]-r[1])>0.5)out.push(r)}
+    return out}
+  // escolhe o "L" que sai alinhado com a porta de origem
+  const vert=Math.abs(pa.wx-a.x)<1;
+  if(vert&&Math.abs(pa.wx-pb.wx)>1&&Math.abs(pa.wy-pb.wy)>1)return[[pa.wx,pa.wy],[pa.wx,pb.wy],[pb.wx,pb.wy]];
+  return route(pa.wx,pa.wy,pb.wx,pb.wy)}
+
+// ---------- ponteiro (mouse + toque) ----------
+function evW(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);const[sx,sy]=evW(e);const[wx,wy]=toW(sx,sy);downPt=[sx,sy];
+  document.getElementById('ctxM').style.display='none';
+  const hit=hitC(wx,wy);
+  if(e.button===2){if(hit){ctxT=hit;const m=document.getElementById('ctxM');m.style.display='block';m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'}return}
+  if(placingType){const c=addC(placingType,wx,wy);toast(TC[placingType].dn+' ✓');sel=c;selW=null;
+    placingType=null;document.querySelectorAll('.ci').forEach(x=>x.classList.remove('sel'));cv.style.cursor='default';changed();return}
+  if(mode==='select'){
+    if(hit){sel=hit;selW=null;dragC=hit;dOx=wx-hit.x;dOy=wy-hit.y;upP()}
+    else{const wh=hitW(wx,wy);if(wh){selW=wh;sel=null;upP();openRP()}
+      else{sel=null;selW=null;isPan=true;pSx=e.clientX-panX*1;pSy=e.clientY-panY;cv.style.cursor='grabbing';upP()}}}
+  else if(mode==='wire'){if(hit){const pi=nearFreePort(hit,wx,wy);wireDrag=true;wireSrc=hit;wireSrcP=pi;wireMX=wx;wireMY=wy;
+    toast(hit.name+' · '+((PORTNAME[hit.type]||[])[pi]||('porta '+(pi+1))))}}
+  else if(mode==='delete'){const wh=hitW(wx,wy);
+    if(wh){wires=wires.filter(w=>w.id!==wh.id);if(selW===wh)selW=null;toast('Tubo ✗');changed()}
+    else if(hit){toast(hit.name+' ✗');delComp(hit)}}
+});
+cv.addEventListener('pointermove',e=>{const[sx,sy]=evW(e);mSX=sx;mSY=sy;const[wx,wy]=toW(sx,sy);
+  if(isPan){panX=e.clientX-pSx;panY=e.clientY-pSy;return}
+  if(dragC){const nx=sn(wx-dOx),ny=sn(wy-dOy);if(nx!==dragC.x||ny!==dragC.y){dragC.x=nx;dragC.y=ny;dragC._moved=true}return}
+  if(wireDrag){wireMX=wx;wireMY=wy;return}
+  if(placingType)return;
+  const hit=hitC(wx,wy);
+  if(mode==='select')cv.style.cursor=hit?'move':(hitW(wx,wy)?'pointer':'grab');
+  else if(mode==='wire')cv.style.cursor=hit?'crosshair':'default';
+  else cv.style.cursor=(hit||hitW(wx,wy))?'not-allowed':'default'});
+cv.addEventListener('pointerup',e=>{const[sx,sy]=evW(e);const[wx,wy]=toW(sx,sy);
+  if(wireDrag&&wireSrc){const hit=hitC(wx,wy);
+    if(hit&&hit.id!==wireSrc.id){const pi2=nearFreePort(hit,wx,wy);
+      const w=addW(wireSrc,wireSrcP,hit,pi2);selW=w;sel=null;toast(wireSrc.name+' → '+hit.name+' (edite o tubo no painel)');changed()}
+    wireDrag=false;wireSrc=null}
+  if(dragC&&dragC._moved){dragC._moved=false;changed()}
+  if(dragC&&downPt&&Math.hypot(sx-downPt[0],sy-downPt[1])<4)openRP();
+  dragC=null;isPan=false;if(!placingType)cv.style.cursor=mode==='select'?'grab':'default'});
+function openRP(){if(window.innerWidth<=900)document.getElementById('rp').classList.add('open')}
+cv.addEventListener('wheel',e=>{e.preventDefault();const[mx,my]=evW(e);zoomAt(mx,my,e.deltaY>0?.9:1.1)},{passive:false});
+function zoomAt(mx,my,d){const oz=zoom;zoom=Math.max(.1,Math.min(8,zoom*d));panX=mx-(mx-panX)*(zoom/oz);panY=my-(my-panY)*(zoom/oz)}
+function zoomBy(d){zoomAt(cv.clientWidth/2,cv.clientHeight/2,d)}
+cv.addEventListener('dblclick',e=>{const[sx,sy]=evW(e);const[wx,wy]=toW(sx,sy);const hit=hitC(wx,wy);if(hit){sel=hit;selW=null;upP();openRP();const i=document.querySelector('#props input');if(i){i.focus();i.select()}}});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;
+  if(e.key==='Escape'){placingType=null;wireDrag=false;wireSrc=null;sel=null;selW=null;document.querySelectorAll('.ci').forEach(el=>el.classList.remove('sel'));cv.style.cursor='default';upP()}
+  else if(e.key==='r'||e.key==='R')rotSel();
+  else if(e.key==='Delete'||e.key==='Backspace'){if(sel)delComp(sel);else if(selW){wires=wires.filter(w=>w!==selW);selW=null;changed()}}
+  else if(e.key==='1')setMode('select');else if(e.key==='2')setMode('wire');else if(e.key==='3')setMode('delete');
+  else if(e.key==='d'||e.key==='D'){if(sel){sel=addC(sel.type,sel.x+S*3,sel.y,sel.name+' cp',{...sel.props},sel.rot);changed()}}
+  else if(e.key==='f'||e.key==='F')fitV();
+  else if(e.key==='g'||e.key==='G'){gridSnap=!gridSnap;toast('Grid: '+(gridSnap?'ON':'OFF'))}});
+function fitV(){if(!comps.length)return;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  comps.forEach(c=>{const cfg=TC[c.type];x0=Math.min(x0,c.x-cfg.w);y0=Math.min(y0,c.y-cfg.h);x1=Math.max(x1,c.x+cfg.w);y1=Math.max(y1,c.y+cfg.h)});
+  const W=cv.clientWidth,H=cv.clientHeight;zoom=Math.min(W/(x1-x0+80),H/(y1-y0+80),2.5);panX=W/2-(x0+x1)/2*zoom;panY=H/2-(y0+y1)/2*zoom}
+function hitC(wx,wy){for(let i=comps.length-1;i>=0;i--){const c=comps[i],cfg=TC[c.type];
+  const rad=-(c.rot||0)*Math.PI/180,dx=wx-c.x,dy=wy-c.y,lx=dx*Math.cos(rad)-dy*Math.sin(rad),ly=dx*Math.sin(rad)+dy*Math.cos(rad);
+  if(Math.abs(lx)<=cfg.w/2+6&&Math.abs(ly)<=cfg.h/2+6)return c}return null}
+function hitW(wx,wy){for(const w of wires){const segs=wireSegs(w);if(!segs)continue;
+  for(let i=1;i<segs.length;i++){const dx=segs[i][0]-segs[i-1][0],dy=segs[i][1]-segs[i-1][1],len=Math.hypot(dx,dy);if(len<1)continue;
+    const t=Math.max(0,Math.min(1,((wx-segs[i-1][0])*dx+(wy-segs[i-1][1])*dy)/(len*len)));
+    if(Math.hypot(wx-(segs[i-1][0]+t*dx),wy-(segs[i-1][1]+t*dy))<8/Math.min(zoom,1.5))return w}}return null}
+function ctxA(a){document.getElementById('ctxM').style.display='none';if(!ctxT)return;
+  if(a==='ren'){sel=ctxT;selW=null;upP();openRP();const i=document.querySelector('#props input');if(i){i.focus();i.select()}return}
+  else if(a==='dup')addC(ctxT.type,ctxT.x+S*3,ctxT.y,ctxT.name+' cp',{...ctxT.props},ctxT.rot);
+  else if(a==='rot')ctxT.rot=((ctxT.rot||0)+90)%360;
+  else if(a==='tog'){const p=ctxT.props;if(ctxT.type==='valve')p.open=p.open>0?0:100;else if('on' in p)p.on=!p.on}
+  else if(a==='del'){delComp(ctxT);return}
+  changed()}
+
+// ---------- painel de propriedades ----------
+function inp(label,key,val,step,obj){return '<div class="prop"><label>'+label+'</label><input type="number" step="'+(step||'any')+'" value="'+val+'" onchange="'+obj+'.'+key+'=+this.value;changed()"></div>'}
+function upP(){const el=document.getElementById('props');
+  if(selW){const w=selW,r=R.wire[w.id]||{};const a=byId(w.fa),b=byId(w.ta);
+    let h='<div class="res"><b>Tubo</b> '+esc(a?a.name:'?')+' → '+esc(b?b.name:'?')+'</div>';
+    h+='<div class="prop"><label>Diâmetro nominal</label><select onchange="setDN(this.value)">';
+    PIPES.forEach(([n,d])=>h+='<option'+(w.dn===n?' selected':'')+'>'+n+'</option>');
+    h+='<option value="custom"'+(PIPES.some(p=>p[0]===w.dn)?'':' selected')+'>Outro (digitar Ø interno)</option></select></div>';
+    h+='<div class="row2">'+inp('Ø interno (mm)','di',w.di,'0.1','selW')+inp('Comprimento (m)','L',w.L,'1','selW')+'</div>';
+    h+='<div class="row2">'+inp('ΣK localizadas','K',w.K,'0.1','selW')+inp('Rugosidade (mm)','eps',w.eps,'0.005','selW')+'</div>';
+    h+='<div class="prop"><label>Tubos iguais em PARALELO neste trecho</label><input type="number" min="1" step="1" value="'+(w.n||1)+'" onchange="selW.n=Math.max(1,Math.round(+this.value));changed()"></div>';
+    h+='<div class="help" style="font-size:10px">ΣK típico: cotovelo 90° ≈ 0,3–0,9 · tê passagem ≈ 0,3 · tê derivação ≈ 1,0 · registro gaveta aberto ≈ 0,2 · entrada/saída de tanque ≈ 0,5/1,0</div>';
+    if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(Math.abs(r.q))+' m³/h</b>'+(w.n>1?' ('+fmt(Math.abs(r.q)/w.n)+' por tubo)':'')+'<br>Velocidade: <b>'+fmt(r.v,2)+' m/s</b> · Re '+fmt(r.Re,0)+'<br>Perda: <b>'+fmt(Math.abs(r.dp),1)+' kPa</b> ('+fmt(Math.abs(r.dp)/kPa1m(),2)+' mca) · f = '+fmt(r.f,4)+'</div>';
+    h+='<button class="btn bo" style="margin-top:4px" onclick="wires=wires.filter(w=>w!==selW);selW=null;changed()">🗑️ Apagar tubo</button>';
+    el.innerHTML=h;return}
+  if(!sel){el.innerHTML='<span style="color:#6e7681">Selecione um componente ou tubo</span>';return}
+  const c=sel,p=c.props,r=R.comp[c.id]||{};
+  let h='<div class="prop"><label>Nome</label><input value="'+esc(c.name)+'" onchange="sel.name=this.value;changed()"></div>';
+  h+='<div class="prop"><label>Rotação</label><select onchange="sel.rot=+this.value;changed()">';
+  [0,90,180,270].forEach(d=>h+='<option value="'+d+'"'+(c.rot===d?' selected':'')+'>'+d+'°</option>');h+='</select></div>';
+  const P='sel.props';
+  if(c.type==='pump'){
+    h+='<div class="prop"><label>Estado</label><select onchange="sel.props.on=this.value===\'1\';changed()"><option value="1"'+(p.on?' selected':'')+'>Ligada</option><option value="0"'+(!p.on?' selected':'')+'>Desligada</option></select></div>';
+    h+='<div class="row2">'+inp('Vazão nominal (m³/h)','Qr',p.Qr,'1',P)+inp('Altura nominal (mca)','Hr',p.Hr,'0.5',P)+'</div>';
+    h+='<div class="row2">'+inp('Shutoff Q=0 (mca)','H0',p.H0,'0.5',P)+inp('Rotação (%)','speed',p.speed,'1',P)+'</div>';
+    if(r.q!==undefined)h+='<div class="res">Ponto de operação: <b>'+fmt(r.q)+' m³/h</b> @ <b>'+fmt(r.head/kPa1m(),1)+' mca</b> ('+fmt(r.head,0)+' kPa)<br>'+fmt(100*r.q/p.Qr,0)+'% da vazão nominal</div>';
+    h+='<canvas id="pc" width="270" height="150" style="width:100%;background:#0a0e14;border-radius:3px;margin-top:4px"></canvas>';
+  } else if(c.type==='tank'){h+=inp('Pressão estática no ponto (kPa)','p',p.p,'5',P);
+    h+='<div class="help" style="font-size:10px">Fixa a pressão do nó onde está ligado (normalmente sucção da bomba). Sem tanque, as pressões mostradas são relativas.</div>'}
+  else if(c.type==='chiller'){
+    h+='<div class="prop"><label>Estado</label><select onchange="sel.props.on=this.value===\'1\';changed()"><option value="1"'+(p.on?' selected':'')+'>Em operação</option><option value="0"'+(!p.on?' selected':'')+'>Parado</option></select></div>';
+    h+='<div class="row2">'+inp('ΔP evap. nominal (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'1',P)+'</div>';
+    h+='<div class="row2">'+inp('Vazão mínima (m³/h)','qMin',p.qMin,'1',P)+inp('Capacidade (kW)','cap',p.cap,'10',P)+'</div>';
+    h+='<div class="row2">'+inp('Setpoint saída (°C)','tSup',p.tSup,'0.5',P)+inp('ΔT de projeto (°C)','dtD',p.dtD,'0.5',P)+'</div>';
+    if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> ('+fmt(100*r.q/p.qN,0)+'% do nominal)<br>ΔP evaporador: <b>'+fmt(r.dp,1)+' kPa</b><br>ΔT água: <b>'+fmt(r.dT,1)+' °C</b> · retorno '+fmt(r.tRet,1)+' °C<br>Carga assumida: '+fmt(r.duty,0)+' kW</div>';
+  } else if(c.type==='load'||c.type==='fancoil'){
+    h+='<div class="row2">'+inp('ΔP nominal (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'0.5',P)+'</div>';
+    h+=inp('Carga térmica (kW)','kw',p.kw,'5',P);
+    if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> ('+fmt(100*r.q/p.qN,0)+'% do nominal)<br>ΔP: <b>'+fmt(r.dp,1)+' kPa</b> · ΔT água: <b>'+fmt(r.dT,1)+' °C</b></div>';
+  } else if(c.type==='valve'){
+    h+='<div class="row2">'+inp('Kvs (m³/h @ 1 bar)','kvs',p.kvs,'1',P)+inp('Abertura (%)','open',p.open,'5',P)+'</div>';
+    h+='<div class="prop"><label>Característica</label><select onchange="sel.props.char=this.value;changed()"><option value="lin"'+(p.char!=='eq'?' selected':'')+'>Linear (esfera/gaveta)</option><option value="eq"'+(p.char==='eq'?' selected':'')+'>Igual porcentagem (controle)</option></select></div>';
+    h+='<div class="help" style="font-size:10px">Borboleta DN100 aberta: Kvs ≈ 400–600 · DN150 ≈ 1000–1500. Use o catálogo se tiver.</div>';
+    if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> · ΔP: <b>'+fmt(r.dp,1)+' kPa</b> · Kv atual '+fmt(valveKv(p),1)+'</div>';
+  } else if(c.type==='resist'){
+    h+='<div class="row2">'+inp('ΔP limpo (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'1',P)+'</div>';
+    h+=inp('Obstrução (% de área)','clog',p.clog,'5',P);
+    if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> · ΔP: <b>'+fmt(r.dp,1)+' kPa</b></div>';
+  } else h+='<div class="help">Conexão: todas as portas estão no mesmo nó de pressão (perdas da conexão entram no ΣK dos tubos).</div>';
+  if(R.nodeP&&TC[c.type].ports.length){h+='<div class="res">';TC[c.type].ports.forEach((_,i)=>{const pn=R.nodeP[c.id+':'+i];
+    h+=((PORTNAME[c.type]||[])[i]||'Porta '+(i+1))+': <b>'+fmt(pn,0)+' kPa</b>'+(SOL&&SOL.noRef?' (rel.)':'')+'<br>'});h+='</div>'}
+  el.innerHTML=h;
+  if(c.type==='pump')drawPumpCurve(c);
+}
+function setDN(v){if(v==='custom'){selW.dn='custom'}else{const d=PIPES.find(p=>p[0]===v);selW.dn=v;selW.di=d[1]}changed()}
+const kPa1m=()=>FLUIDS[fluidKey].rho*G/1000;
+
+function drawPumpCurve(c){const can=document.getElementById('pc');if(!can)return;const g=can.getContext('2d'),W=can.width,H=can.height,p=c.props,r=R.comp[c.id]||{};
+  const s=p.on?p.speed/100:0,k=(Math.max(p.H0,p.Hr*1.01)-p.Hr)/(p.Qr*p.Qr),H0=Math.max(p.H0,p.Hr*1.01);
+  const qMax=Math.max(p.Qr*1.6,(r.q||0)*1.2),hMax=H0*1.15;const X=q=>30+q/qMax*(W-40),Y=h=>H-20-h/hMax*(H-30);
+  g.clearRect(0,0,W,H);g.strokeStyle='#30363d';g.lineWidth=1;g.beginPath();g.moveTo(30,5);g.lineTo(30,H-20);g.lineTo(W-5,H-20);g.stroke();
+  g.fillStyle='#6e7681';g.font='9px Calibri';g.textAlign='right';g.fillText(fmt(hMax,0)+' mca',28,12);g.textAlign='center';g.fillText(fmt(qMax,0)+' m³/h',W-20,H-6);g.fillText('Q',W/2,H-6);
+  // curva 100%
+  const curve=(sp,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash||[]);g.beginPath();let f=1;for(let q=0;q<=qMax;q+=qMax/60){const h=sp*sp*H0-k*q*q;if(h<0)break;f?g.moveTo(X(q),Y(h)):g.lineTo(X(q),Y(h));f=0}g.stroke();g.setLineDash([])};
+  curve(1,'#a371f750',[3,3]);if(s>0&&s!==1)curve(s,'#a371f7');else if(s===1)curve(1,'#a371f7');
+  g.fillStyle='#a371f7';g.beginPath();g.arc(X(p.Qr),Y(p.Hr),2.5,0,7);g.fill();
+  if(r.q>0.01){const hm=r.head/kPa1m();// curva do sistema aproximada (sem altura estática)
+    g.strokeStyle='#E18719';g.beginPath();for(let q=0;q<=qMax;q+=qMax/60){const h=hm*(q/r.q)**2;if(h>hMax)break;q?g.lineTo(X(q),Y(h)):g.moveTo(X(q),Y(h))}g.stroke();
+    g.fillStyle='#3fb950';g.beginPath();g.arc(X(r.q),Y(hm),4,0,7);g.fill();
+    g.textAlign='left';g.fillStyle='#3fb950';g.fillText(fmt(r.q,0)+' m³/h · '+fmt(hm,1)+' mca',X(r.q)+6>W-90?W-95:X(r.q)+6,Y(hm)-6)}
+  g.textAlign='left';g.fillStyle='#a371f7';g.fillText('— bomba',34,H-26);g.fillStyle='#E18719';g.fillText('— sistema (aprox.)',80,H-26)}
+
+// ---------- simulação ----------
+let simT=null;
+function changed(){upS();save();clearTimeout(simT);simT=setTimeout(simulate,30)}
+function simulate(){
+  const fl=FLUIDS[fluidKey];
+  SOL=solveNetwork(comps,wires,fl);
+  R={comp:{},wire:{},nodeP:{}};
+  Object.entries(SOL.portNode).forEach(([k,n])=>R.nodeP[k]=SOL.nodeH[n]);
+  SOL.links.forEach(l=>{if(l.kind==='pipe'){const pl=pipeLoss(l.w,l.q,fl);R.wire[l.w.id]={q:l.q,dp:l.dp,v:pl.v,Re:pl.Re,f:pl.f}}
+    else{const o={q:l.q,dp:l.dp};if(l.c.type==='pump')o.head=-l.dp;R.comp[l.c.id]=o}});
+  const al=[];// [classe, texto]
+  const pumps=comps.filter(c=>c.type==='pump'),chs=comps.filter(c=>c.type==='chiller'),loads=comps.filter(c=>c.type==='load'||c.type==='fancoil');
+  if(!pumps.length&&comps.length)al.push(['sbd','⚠️ Sem bomba no circuito']);
+  if(!SOL.ok)al.push(['sbd','⚠️ O cálculo não convergiu (resíduo '+SOL.res.toExponential(1)+' m³/h). Verifique ligações soltas ou válvulas.']);
+  if(SOL.noRef&&comps.length)al.push(['sin','ℹ️ Sem tanque de expansão: pressões são relativas (vazões continuam corretas).']);
+  // térmico simplificado
+  const rhoCp=fl.rho*fl.cp/3600;// kW por (m³/h·°C)
+  let served=0;loads.forEach(l=>{const r=R.comp[l.id];const q=Math.abs(r.q);r.dT=q>0.01?l.props.kw/(q*rhoCp):Infinity;if(q>0.01)served+=l.props.kw});
+  const runCh=chs.filter(c=>c.props.on&&Math.abs(R.comp[c.id].q)>0.01);
+  const qCh=runCh.reduce((s,c)=>s+Math.abs(R.comp[c.id].q),0),capTot=runCh.reduce((s,c)=>s+c.props.cap,0);
+  const dTch=qCh>0?Math.min(served,capTot)/(qCh*rhoCp):0;
+  chs.forEach(c=>{const r=R.comp[c.id],q=Math.abs(r.q);r.dT=c.props.on&&q>0.01?dTch:0;r.tRet=c.props.tSup+r.dT;r.duty=r.dT*q*rhoCp;
+    if(!c.props.on)return;
+    if(r.q<-0.01)al.push(['sbd','🔄 '+c.name+': fluxo REVERSO no evaporador']);
+    if(q<c.props.qMin)al.push(['sbd','❌ '+c.name+': '+fmt(q)+' m³/h — abaixo da vazão mínima ('+c.props.qMin+' m³/h). Desarme por fluxostato / risco de congelamento.']);
+    else if(q<c.props.qN*0.9)al.push(['swn','⚠️ '+c.name+': '+fmt(q)+' m³/h = '+fmt(100*q/c.props.qN,0)+'% da vazão de projeto']);
+    else al.push(['sok','✅ '+c.name+': '+fmt(q)+' m³/h ('+fmt(100*q/c.props.qN,0)+'% do projeto)']);
+    if(r.dT>c.props.dtD*1.25)al.push(['swn','🌡️ '+c.name+': ΔT '+fmt(r.dT,1)+' °C > projeto ('+c.props.dtD+' °C) → evaporação mais fria, risco de alarme de congelamento']);
+    if(r.duty>c.props.cap*1.02)al.push(['swn','🔥 '+c.name+': carga acima da capacidade']);});
+  if(served>capTot*1.02&&runCh.length)al.push(['swn','🔥 Carga atendida ('+fmt(served,0)+' kW) maior que a capacidade dos chillers com vazão ('+fmt(capTot,0)+' kW)']);
+  pumps.forEach(p=>{const r=R.comp[p.id];if(!p.props.on)return;const f=r.q/p.props.Qr;
+    if(f>1.25)al.push(['swn','⚠️ '+p.name+' a '+fmt(100*f,0)+'% da vazão nominal (fim de curva: risco de sobrecarga do motor/NPSH)']);
+    else if(f<0.3)al.push(['swn','⚠️ '+p.name+' perto do shutoff ('+fmt(100*f,0)+'% da vazão nominal)'])});
+  loads.forEach(l=>{const r=R.comp[l.id],q=Math.abs(r.q);if(q<0.01)al.push(['sbd','❌ '+l.name+': sem vazão']);else if(q<l.props.qN*0.8)al.push(['swn','⚠️ '+l.name+': '+fmt(100*q/l.props.qN,0)+'% da vazão nominal (ΔT '+fmt(r.dT,1)+' °C)'])});
+  let vHi=wires.filter(w=>R.wire[w.id]&&R.wire[w.id].v>3);if(vHi.length)al.push(['swn','💨 '+vHi.length+' tubo(s) com velocidade > 3 m/s (ruído/erosão, perda alta)']);
+  if(!SOL.noRef){const minP=Math.min(...Object.values(R.nodeP));if(minP<0)al.push(['sbd','⚠️ Pressão negativa em algum ponto ('+fmt(minP,0)+' kPa): risco de entrada de ar/cavitação'])}
+  // métricas
+  const qP=pumps.reduce((s,p)=>s+Math.max(0,R.comp[p.id].q),0);
+  document.getElementById('rQ').textContent=fmt(qP,0)+' m³/h';
+  document.getElementById('rQc').textContent=fmt(qCh,0)+' m³/h';
+  document.getElementById('rL').textContent=fmt(served,0)+' kW';
+  document.getElementById('rCv').textContent=(SOL.ok?'✓ ':'✗ ')+SOL.iter+' iter.';
+  document.getElementById('rD').innerHTML=al.length?al.map(a=>'<div class="sb '+a[0]+'">'+a[1]+'</div>').join(''):'<div class="sb sok">✅ OK</div>';
+  // ranking de perdas
+  const items=[];SOL.links.forEach(l=>{if(l.kind==='comp'&&l.c.type==='pump')return;if(!l.active||Math.abs(l.q)<0.05)return;
+    const nm=l.kind==='pipe'?'Tubo '+wName(l.w):l.c.name;items.push([nm,Math.abs(l.dp)])});
+  items.sort((a,b)=>b[1]-a[1]);const hp=Math.max(...pumps.filter(p=>p.props.on).map(p=>R.comp[p.id].head||0),1);
+  document.getElementById('rLoss').innerHTML=items.length?'<table class="t"><tr><th>Trecho</th><th>kPa</th><th>% Hbomba</th></tr>'+items.slice(0,8).map(([n,d])=>'<tr><td>'+esc(n)+'<div class="bar" style="width:'+Math.min(100,100*d/hp)+'%"></div></td><td>'+fmt(d,1)+'</td><td>'+fmt(100*d/hp,0)+'%</td></tr>').join('')+'</table><div style="font-size:10px">Em malhas paralelas a soma passa de 100%: cada caminho consome a altura da bomba.</div>':'—';
+  upCmp();upP();
+}
+function wName(w){const a=byId(w.fa),b=byId(w.ta);return (a?a.name:'?')+'→'+(b?b.name:'?')}
+
+// ---------- comparação de cenários ----------
+function snap(){const s={};comps.forEach(c=>{if(['pump','chiller','load','fancoil'].includes(c.type)&&R.comp[c.id])s[c.id]={n:c.name,q:Math.abs(R.comp[c.id].q),t:c.type}});return s}
+function setBase(){if(!SOL){toast('Simule primeiro');return}BASE=snap();toast('📌 Base fixada — agora altere o circuito');upCmp()}
+function upCmp(){const el=document.getElementById('rCmp');if(!BASE)return;const cur=snap();
+  let h='<table class="t"><tr><th>Item</th><th>Base</th><th>Atual</th><th>Δ</th></tr>';
+  Object.entries(BASE).forEach(([id,b])=>{const c=cur[id];const q=c?c.q:0,d=b.q>0.01?100*(q-b.q)/b.q:0;
+    h+='<tr><td>'+esc(b.n)+'</td><td>'+fmt(b.q)+'</td><td>'+fmt(q)+'</td><td class="'+(d>0.5?'up':d<-0.5?'dn':'')+'">'+(d>0?'+':'')+fmt(d,1)+'%</td></tr>'});
+  h+='</table><div style="font-size:10px">Vazões em m³/h. <a href="#" style="color:#E18719" onclick="BASE=null;document.getElementById(\'rCmp\').innerHTML=\'Base removida.\';return false">limpar base</a></div>';el.innerHTML=h}
+
+function upS(){}
+let clrT=0;function clearAll(){if(Date.now()-clrT>2500){clrT=Date.now();toast('Toque 🗑️ de novo para limpar tudo',2500);return}comps=[];wires=[];sel=null;selW=null;nxId=1;BASE=null;changed();upP()}
+function save(){try{localStorage.setItem('simhid_v7',JSON.stringify({comps,wires,nxId,fluidKey}))}catch(e){}}
+function loadData(d){comps=d.comps||[];wires=(d.wires||[]).map(w=>({...newPipe(),...w}));nxId=d.nxId||1+Math.max(0,...comps.map(c=>c.id),...wires.map(w=>w.id));
+  comps.forEach(c=>c.props={...TC[c.type].dp,...c.props});fluidKey=d.fluidKey&&FLUIDS[d.fluidKey]?d.fluidKey:'agua';fsel.value=fluidKey;sel=null;selW=null;BASE=null;changed();setTimeout(fitV,50)}
+function exportJ(){const txt=JSON.stringify({comps,wires,nxId,fluidKey});
+  try{const b=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='circuito-hidraulico.json';a.click()}catch(e){}
+  try{navigator.clipboard.writeText(txt).then(()=>toast('Circuito copiado (JSON) — cole num arquivo .json para guardar',3000),()=>toast('Download iniciado'))}catch(e){}}
+function importJ(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{loadData(JSON.parse(r.result));toast('Circuito carregado')}catch(e){toast('Arquivo inválido')}};r.readAsText(f);inp.value=''}
+
+// ---------- exemplos ----------
+function loadEx(k){if(!k)return;comps=[];wires=[];nxId=1;sel=null;selW=null;BASE=null;
+  const D=(dn,L,K,extra)=>({dn,L,K,...(extra||{})});
+  if(k==='simples'){fluidKey='agua';
+    const ch=addC('chiller',300,80,'Chiller',{dpN:40,qN:25,qMin:12,cap:120,tSup:7,dtD:5},0);
+    const e1=addC('elbow',300,20,'C1',{},90),e4=addC('elbow',460,20,'C2',{},0);
+    const fc=addC('load',460,120,'Carga',{dpN:50,qN:25,kw:110},90);
+    const e2=addC('elbow',460,220,'C3',{},90),vl=addC('valve',380,220,'Válvula',{kvs:80,open:100},180);
+    const e3=addC('elbow',220,220,'C4',{},180),bm=addC('pump',220,140,'Bomba',{Qr:25,Hr:18,H0:22},0),e5=addC('elbow',220,20,'C5',{},270);
+    const tk=addC('tank',160,260,'Tanque',{p:150},0);
+    addW(ch,1,e1,0,D('DN65 (2½")',3,0.5));addW(e1,1,e4,0,D('DN65 (2½")',8,0.5));addW(e4,1,fc,0,D('DN65 (2½")',6,1));
+    addW(fc,1,e2,0,D('DN65 (2½")',6,0.5));addW(e2,1,vl,0,D('DN65 (2½")',4,0.5));addW(vl,1,e3,0,D('DN65 (2½")',8,0.5));
+    addW(e3,1,bm,0,D('DN65 (2½")',4,0.5));addW(bm,1,e5,1,D('DN65 (2½")',6,0.5));addW(e5,0,ch,0,D('DN65 (2½")',4,0.5));
+    addW(tk,0,e3,1,D('DN25 (1")',2,1));
+  } else if(k==='paralelo'){fluidKey='meg35';
+    const P=addC('pump',100,260,'Bomba primária',{Qr:110,Hr:30,H0:36},0);
+    const E1=addC('elbow',100,100,'C1',{},270);
+    const TA=addC('tee',260,100,'Tê ida',{},0);
+    const CH1=addC('chiller',400,100,'Chiller existente',{dpN:45,qN:60,qMin:30,cap:350,tSup:-2,dtD:5},90);
+    const E2=addC('elbow',260,200,'C2',{},180);
+    const VB=addC('valve',320,200,'VB ramal novo',{kvs:150,open:100},0);
+    const CH2=addC('chiller',420,200,'Chiller novo',{dpN:70,qN:55,qMin:35,cap:400,tSup:-2,dtD:5},90);
+    const E3=addC('elbow',560,200,'C3',{},90);
+    const TB=addC('tee',560,100,'Tê volta',{},0);
+    const E4=addC('elbow',720,100,'C4',{},0);
+    const TC1=addC('tee',720,180,'Tê cargas',{},270);
+    const E5=addC('elbow',880,180,'C5',{},0);
+    const L1=addC('load',720,260,'Processo 1',{dpN:60,qN:55,kw:330},90);
+    const L2=addC('load',880,260,'Processo 2',{dpN:80,qN:55,kw:330},90);
+    const V1=addC('valve',720,340,'V proc. 1',{kvs:200,open:100},90);
+    const V2=addC('valve',880,340,'V proc. 2',{kvs:200,open:100},90);
+    const E6=addC('elbow',880,420,'C6',{},90);
+    const TD=addC('tee',720,420,'Tê retorno',{},180);
+    const TT=addC('tee',100,420,'Tê tanque',{},180);
+    const TK=addC('tank',40,480,'Tanque exp.',{p:150},0);
+    const m=(L,K)=>D('DN150 (6")',L,K),b=(L,K)=>D('DN80 (3")',L,K);
+    addW(P,1,E1,0,m(15,1.2));addW(E1,1,TA,0,m(15,0.3));
+    addW(TA,1,CH1,0,m(10,1.5));addW(CH1,1,TB,0,m(10,1.5));
+    addW(TA,2,E2,0,b(40,2.5));addW(E2,1,VB,0,b(30,1));addW(VB,1,CH2,0,b(10,1.5));addW(CH2,1,E3,0,b(30,1.5));addW(E3,1,TB,2,b(40,2.5));
+    addW(TB,1,E4,0,m(60,1));addW(E4,1,TC1,1,m(10,0.5));
+    addW(TC1,0,L1,0,D('DN100 (4")',20,2));addW(TC1,2,E5,0,D('DN100 (4")',30,1));addW(E5,1,L2,0,D('DN100 (4")',20,1.5));
+    addW(L1,1,V1,0,D('DN100 (4")',5,0.5));addW(L2,1,V2,0,D('DN100 (4")',5,0.5));
+    addW(V1,1,TD,2,D('DN100 (4")',20,1.5));addW(V2,1,E6,0,D('DN100 (4")',20,1));addW(E6,1,TD,0,D('DN100 (4")',30,1));
+    addW(TD,1,TT,0,m(80,1.5));addW(TT,2,P,0,m(15,1.5));
+    addW(TK,0,TT,1,D('DN25 (1")',5,1.5));
+  }
+  else if(k==='planta'){loadData(JSON.parse(JSON.stringify(PLANTA)));toast('Planta carregada — bombas, chillers e tubos com valores ESTIMADOS',3500);return}
+  else if(k==='planta2'){loadData(JSON.parse(JSON.stringify(PLANTA)));
+    const C=n=>comps.find(c=>c.name===n),J=(x,y)=>comps.find(c=>c.type==='junc'&&Math.abs(c.x-Math.round(x*6))<2&&Math.abs(c.y-Math.round(y*6))<2);
+    const freeP=c=>{for(let i=0;i<8;i++)if(!portUsed(c.id,i))return i};const sc=a=>a.map(p=>[Math.round(p[0]*6),Math.round(p[1]*6)]);
+    C('V14').props.open=0;C('V15').props.open=0;C('V13').props.open=0;
+    const j1=J(845,131.9),j2=J(901.6,141.3);
+    addW(C('V15'),1,j1,freeP(j1),{dn:'DN150 (6")',di:154.1,L:60,K:4,pts:sc([[656.6,119.3],[675,119.3],[675,94],[836,94],[836,131.9],[845,131.9]])});
+    addW(C('V14'),0,j2,freeP(j2),{dn:'DN150 (6")',di:154.1,L:60,K:4,pts:sc([[650.3,122.5],[628,122.5],[628,64],[936,64],[936,141.3],[901.6,141.3]])});
+    changed();toast('Proposta: sucção P15–17 → sucção P3–5 · saída do novo → sucção P6–8 · V14/V15 fechadas (2 tubos novos DN150, 60 m estimados)',4500);return}
+  fsel.value=fluidKey;changed();setTimeout(fitV,60);toast('Exemplo carregado — valores ilustrativos',2500)}
+
+// ---------- desenho ----------
+function render(){const d=DPR(),W=cv.width/d,H=cv.height/d;
+  cx.setTransform(d,0,0,d,0,0);cx.fillStyle='#0a0e14';cx.fillRect(0,0,W,H);
+  cx.save();cx.translate(panX,panY);cx.scale(zoom,zoom);const t=Date.now()/1000;
+  if(gridSnap&&zoom>0.4){const[gx0,gy0]=toW(0,0);const[gx1,gy1]=toW(W,H);cx.fillStyle='#161b22';
+    for(let x=Math.floor(gx0/S)*S;x<gx1;x+=S)for(let y=Math.floor(gy0/S)*S;y<gy1;y+=S)cx.fillRect(x-.6,y-.6,1.2,1.2)}
+  wires.forEach(w=>{const segs=wireSegs(w);if(!segs)return;const r=R.wire[w.id]||{},q=r.q||0,hf=Math.abs(q)>0.05,isS=selW===w;
+    const v=r.v||0,col=!hf?'#30363d':v>3?'#f85149':v>2.5?'#d29922':'#2f81f7';
+    const lw=1.5+w.di/45;
+    if(isS){cx.strokeStyle='#ffffff60';cx.lineWidth=lw+5;cx.lineCap='round';cx.lineJoin='round';path(segs);cx.stroke()}
+    cx.strokeStyle=col;cx.lineWidth=lw;cx.lineCap='round';cx.lineJoin='round';path(segs);cx.stroke();
+    if((w.n||1)>1){cx.strokeStyle='#0a0e14';cx.lineWidth=Math.max(1,lw/3);path(segs);cx.stroke()}
+    let tl=0;for(let i=1;i<segs.length;i++)tl+=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);
+    if(hf&&tl>2){const nD=Math.max(1,Math.floor(tl/18)),spd=10+Math.min(v,4)*20,dir=q>=0?1:-1;
+      cx.fillStyle='#c9f0ff';
+      for(let k=0;k<nD;k++){let pos=((k*18+t*spd)%tl+tl)%tl;if(dir<0)pos=tl-pos;let rem=pos;
+        for(let i=1;i<segs.length;i++){const sl=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);
+          if(rem<=sl&&sl>0){const f=rem/sl;cx.beginPath();cx.arc(segs[i-1][0]+(segs[i][0]-segs[i-1][0])*f,segs[i-1][1]+(segs[i][1]-segs[i-1][1])*f,Math.min(2.2,lw/2),0,7);cx.fill();break}rem-=sl}}}
+    // rótulo no maior segmento
+    let bi=1,bl=0;for(let i=1;i<segs.length;i++){const sl=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);if(sl>bl){bl=sl;bi=i}}
+    if(bl>40&&zoom>0.5){const lx=(segs[bi-1][0]+segs[bi][0])/2,ly=(segs[bi-1][1]+segs[bi][1])/2,hor=Math.abs(segs[bi][1]-segs[bi-1][1])<1;
+      cx.font='bold 8px Calibri';cx.textAlign=hor?'center':'left';cx.textBaseline='middle';
+      const txt=(hf?fmt(Math.abs(q),1)+' m³/h':'0')+((w.n||1)>1?' ×'+w.n:'');
+      cx.fillStyle=hf?'#79c0ff':'#6e7681';cx.fillText(txt,hor?lx:lx+lw/2+3,hor?ly-lw/2-6:ly);
+      if(zoom>0.9){cx.font='7px Calibri';cx.fillStyle='#6e7681';cx.fillText(w.dn==='custom'?'Ø'+w.di:w.dn.split(' ')[0],hor?lx:lx+lw/2+3,hor?ly+lw/2+6:ly+10)}}
+  });
+  if(wireDrag&&wireSrc){const pa=portWorld(wireSrc,wireSrcP);const segs=route(pa.wx,pa.wy,wireMX,wireMY);
+    cx.strokeStyle='#E18719aa';cx.lineWidth=2;cx.setLineDash([5,4]);path(segs);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle='#E18719';cx.beginPath();cx.arc(pa.wx,pa.wy,5,0,7);cx.fill();
+    const hit=hitC(wireMX,wireMY);if(hit&&hit.id!==wireSrc.id){const pw=portWorld(hit,nearFreePort(hit,wireMX,wireMY));cx.fillStyle='#3fb950';cx.beginPath();cx.arc(pw.wx,pw.wy,5,0,7);cx.fill()}}
+  if(placingType){const[gx,gy]=toW(mSX,mSY);const cfg=TC[placingType];cx.globalAlpha=.35;cx.save();cx.translate(sn(gx),sn(gy));cfg.draw(cx,cfg.dp);cx.restore();cx.globalAlpha=1}
+  comps.forEach(c=>{const cfg=TC[c.type],hw=cfg.w/2,hh=cfg.h/2,isSel=sel&&sel.id===c.id,r=R.comp[c.id];
+    cx.save();cx.translate(c.x,c.y);cx.rotate((c.rot||0)*Math.PI/180);
+    if(!FITTING.has(c.type)){cx.fillStyle='#0a0e14';cx.beginPath();cx.roundRect(-hw-2,-hh-2,cfg.w+4,cfg.h+4,3);cx.fill()}
+    // alarme do chiller
+    if(c.type==='chiller'&&c.props.on&&r&&Math.abs(r.q)<c.props.qMin){cx.strokeStyle='rgba(248,81,73,'+(0.5+0.5*Math.sin(t*5))+')';cx.lineWidth=2;cx.beginPath();cx.roundRect(-hw-4,-hh-4,cfg.w+8,cfg.h+8,4);cx.stroke()}
+    if(isSel){cx.strokeStyle='#fff';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.roundRect(-hw-5,-hh-5,cfg.w+10,cfg.h+10,4);cx.stroke();cx.setLineDash([])}
+    cfg.draw(cx,c.props||{});
+    if(c.type==='valve'&&!(c.props.open>0)){cx.strokeStyle='#f85149';cx.lineWidth=2;cx.beginPath();cx.moveTo(-6,-10);cx.lineTo(6,10);cx.moveTo(6,-10);cx.lineTo(-6,10);cx.stroke()}
+    const pR=mode==='wire'?5:2.5;
+    cfg.ports.forEach(([px,py],idx)=>{const used=portUsed(c.id,idx);
+      if(mode==='wire'){cx.fillStyle=used?'#3fb950':'#E18719';cx.beginPath();cx.arc(px,py,pR,0,7);cx.fill()}
+      else if(!FITTING.has(c.type)||!used){cx.fillStyle=used?'#3fb95090':(TWO_PORT.has(c.type)?'#f8514990':'#6e768160');cx.beginPath();cx.arc(px,py,pR,0,7);cx.fill()}
+      // seta de sentido de projeto (entrada)
+      if(TWO_PORT.has(c.type)&&idx===0&&mode!=='wire'){cx.fillStyle='#ffffff50';cx.font='7px Calibri';cx.textAlign='center';cx.textBaseline='middle'}});
+    cx.restore();
+    if(!FITTING.has(c.type)||isSel){cx.font='bold 8px Calibri,Arial';cx.fillStyle=cfg.color;cx.textAlign='center';cx.textBaseline='top';
+      const lab=c.name+(r&&TWO_PORT.has(c.type)&&c.type!=='valve'&&c.type!=='resist'?' · '+fmt(Math.abs(r.q),1)+' m³/h':'');
+      const rot=(c.rot||0)%180!==0,yo=rot?cfg.w/2:hh;cx.fillText(lab,c.x,c.y+yo+5)}});
+  if(gridSnap&&dragC){cx.strokeStyle='#4F217050';cx.lineWidth=.5;cx.beginPath();cx.moveTo(dragC.x,-9999);cx.lineTo(dragC.x,9999);cx.moveTo(-9999,dragC.y);cx.lineTo(9999,dragC.y);cx.stroke()}
+  cx.restore();requestAnimationFrame(render)}
+function path(s){cx.beginPath();cx.moveTo(s[0][0],s[0][1]);for(let i=1;i<s.length;i++)cx.lineTo(s[i][0],s[i][1])}
+
+// ---------- planta convertida do Fluxograma-2.pdf (geometria do desenho; parâmetros ESTIMADOS) ----------
+const PLANTA={"comps": [{"id": 1, "type": "pump", "x": 5061, "y": 706, "rot": 0, "name": "P3", "props": {"Qr": 110, "Hr": 15, "H0": 18, "speed": 100, "on": true}}, {"id": 2, "type": "pump", "x": 5155, "y": 706, "rot": 0, "name": "P4", "props": {"Qr": 110, "Hr": 15, "H0": 18, "speed": 100, "on": true}}, {"id": 3, "type": "pump", "x": 5249, "y": 706, "rot": 0, "name": "P5", "props": {"Qr": 110, "Hr": 15, "H0": 18, "speed": 100, "on": false}}, {"id": 4, "type": "pump", "x": 5475, "y": 706, "rot": 90, "name": "P6", "props": {"Qr": 120, "Hr": 30, "H0": 36, "speed": 100, "on": true}}, {"id": 5, "type": "pump", "x": 5475, "y": 801, "rot": 90, "name": "P7", "props": {"Qr": 120, "Hr": 30, "H0": 36, "speed": 100, "on": true}}, {"id": 6, "type": "pump", "x": 5475, "y": 895, "rot": 90, "name": "P8", "props": {"Qr": 120, "Hr": 30, "H0": 36, "speed": 100, "on": false}}, {"id": 7, "type": "pump", "x": 4345, "y": 1083, "rot": 270, "name": "P9", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 8, "type": "pump", "x": 4345, "y": 1140, "rot": 270, "name": "P10", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": false}}, {"id": 9, "type": "pump", "x": 5834, "y": 1442, "rot": 180, "name": "P11", "props": {"Qr": 60, "Hr": 30, "H0": 36, "speed": 100, "on": true}}, {"id": 10, "type": "pump", "x": 5909, "y": 1442, "rot": 180, "name": "P12", "props": {"Qr": 60, "Hr": 30, "H0": 36, "speed": 100, "on": false}}, {"id": 11, "type": "pump", "x": 5984, "y": 1272, "rot": 0, "name": "P13", "props": {"Qr": 60, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 12, "type": "pump", "x": 6078, "y": 1272, "rot": 0, "name": "P14", "props": {"Qr": 60, "Hr": 12, "H0": 15, "speed": 100, "on": false}}, {"id": 13, "type": "pump", "x": 3836, "y": 518, "rot": 0, "name": "P15", "props": {"Qr": 70, "Hr": 22, "H0": 27, "speed": 100, "on": true}}, {"id": 14, "type": "pump", "x": 3892, "y": 518, "rot": 0, "name": "P16", "props": {"Qr": 70, "Hr": 22, "H0": 27, "speed": 100, "on": false}}, {"id": 15, "type": "pump", "x": 3949, "y": 518, "rot": 0, "name": "P17", "props": {"Qr": 70, "Hr": 22, "H0": 27, "speed": 100, "on": false}}, {"id": 16, "type": "pump", "x": 5834, "y": 2572, "rot": 180, "name": "P18", "props": {"Qr": 60, "Hr": 30, "H0": 36, "speed": 100, "on": true}}, {"id": 17, "type": "pump", "x": 5909, "y": 2572, "rot": 180, "name": "P19", "props": {"Qr": 60, "Hr": 30, "H0": 36, "speed": 100, "on": false}}, {"id": 18, "type": "pump", "x": 5984, "y": 2402, "rot": 0, "name": "P20", "props": {"Qr": 60, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 19, "type": "pump", "x": 6078, "y": 2402, "rot": 0, "name": "P21", "props": {"Qr": 60, "Hr": 12, "H0": 15, "speed": 100, "on": false}}, {"id": 20, "type": "pump", "x": 5947, "y": 4476, "rot": 90, "name": "P22", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 21, "type": "pump", "x": 1857, "y": 1479, "rot": 180, "name": "P23", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 22, "type": "pump", "x": 1913, "y": 1479, "rot": 180, "name": "P24", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": false}}, {"id": 23, "type": "pump", "x": 1386, "y": 2761, "rot": 180, "name": "P25", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": true}}, {"id": 24, "type": "pump", "x": 1442, "y": 2761, "rot": 180, "name": "P26", "props": {"Qr": 30, "Hr": 12, "H0": 15, "speed": 100, "on": false}}, {"id": 25, "type": "chiller", "x": 4561, "y": 970, "rot": 180, "name": "CH8011", "props": {"dpN": 50, "qN": 90, "qMin": 45, "cap": 550, "tSup": -2, "dtD": 5, "on": true}}, {"id": 26, "type": "chiller", "x": 4938, "y": 970, "rot": 180, "name": "CH8014", "props": {"dpN": 50, "qN": 90, "qMin": 45, "cap": 550, "tSup": -2, "dtD": 5, "on": true}}, {"id": 27, "type": "chiller", "x": 5532, "y": 1394, "rot": 90, "name": "CH8007", "props": {"dpN": 50, "qN": 60, "qMin": 30, "cap": 350, "tSup": -2, "dtD": 5, "on": true}}, {"id": 28, "type": "chiller", "x": 5532, "y": 2412, "rot": 90, "name": "CH8008", "props": {"dpN": 50, "qN": 60, "qMin": 30, "cap": 350, "tSup": -2, "dtD": 5, "on": true}}, {"id": 29, "type": "chiller", "x": 3430, "y": 518, "rot": 180, "name": "Chiller NOVO", "props": {"dpN": 60, "qN": 70, "qMin": 40, "cap": 450, "tSup": -2, "dtD": 5, "on": true}}, {"id": 30, "type": "tank", "x": 5673, "y": 1092, "rot": 0, "name": "TK1", "props": {"p": 150}}, {"id": 31, "type": "load", "x": 1094, "y": 1338, "rot": 180, "name": "OPM II", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 32, "type": "load", "x": 613, "y": 622, "rot": 270, "name": "Fancoil One Halls", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 33, "type": "load", "x": 227, "y": 1687, "rot": 90, "name": "Sala de Cura Trident", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 34, "type": "load", "x": 245, "y": 2921, "rot": 90, "name": "Dumolins", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 35, "type": "load", "x": 4128, "y": 1470, "rot": 0, "name": "Unlock", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 36, "type": "load", "x": 5089, "y": 1470, "rot": 270, "name": "CAV / Thanos", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 37, "type": "load", "x": 5089, "y": 1922, "rot": 90, "name": "WD", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 38, "type": "load", "x": 5108, "y": 2412, "rot": 90, "name": "BIS (Região)", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 39, "type": "load", "x": 5146, "y": 3185, "rot": 90, "name": "SV", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 40, "type": "load", "x": 6861, "y": 4570, "rot": 180, "name": "Fancoil Fornos", "props": {"dpN": 50, "qN": 30, "kw": 150}}, {"id": 41, "type": "valve", "x": 5221, "y": 791, "rot": 0, "name": "V1", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 42, "type": "valve", "x": 5108, "y": 791, "rot": 0, "name": "V2", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 43, "type": "valve", "x": 5164, "y": 829, "rot": 90, "name": "V3", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 44, "type": "valve", "x": 4618, "y": 942, "rot": 90, "name": "V4", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 45, "type": "valve", "x": 4637, "y": 904, "rot": 90, "name": "V5", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 46, "type": "valve", "x": 4599, "y": 1036, "rot": 90, "name": "V6", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 47, "type": "valve", "x": 4618, "y": 1093, "rot": 270, "name": "V7", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 48, "type": "valve", "x": 5258, "y": 1319, "rot": 270, "name": "V8", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 49, "type": "valve", "x": 5296, "y": 1338, "rot": 90, "name": "V9", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 50, "type": "valve", "x": 3958, "y": 810, "rot": 0, "name": "V10", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 51, "type": "valve", "x": 4015, "y": 829, "rot": 180, "name": "V11", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 52, "type": "valve", "x": 3902, "y": 754, "rot": 90, "name": "V14", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 53, "type": "valve", "x": 3940, "y": 735, "rot": 270, "name": "V15", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 54, "type": "valve", "x": 5258, "y": 2205, "rot": 270, "name": "V16", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 55, "type": "valve", "x": 5296, "y": 2167, "rot": 90, "name": "V17", "props": {"kvs": 1200, "open": 100, "char": "lin"}}, {"id": 56, "type": "valve", "x": 5164, "y": 1451, "rot": 180, "name": "V18", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 57, "type": "valve", "x": 5183, "y": 1489, "rot": 180, "name": "V19", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 58, "type": "valve", "x": 5409, "y": 1545, "rot": 0, "name": "V20", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 59, "type": "valve", "x": 5466, "y": 1583, "rot": 180, "name": "V21", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 60, "type": "valve", "x": 5409, "y": 2638, "rot": 0, "name": "V23", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 61, "type": "valve", "x": 5372, "y": 2676, "rot": 180, "name": "V24", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 62, "type": "valve", "x": 5522, "y": 2355, "rot": 90, "name": "V25", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 63, "type": "valve", "x": 5560, "y": 2393, "rot": 0, "name": "V26", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 64, "type": "valve", "x": 5522, "y": 1319, "rot": 90, "name": "V27", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 65, "type": "valve", "x": 5541, "y": 1357, "rot": 90, "name": "V28", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 66, "type": "valve", "x": 5164, "y": 1903, "rot": 180, "name": "V29", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 67, "type": "valve", "x": 5202, "y": 1941, "rot": 0, "name": "V30", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 68, "type": "valve", "x": 5202, "y": 2393, "rot": 180, "name": "V31", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 69, "type": "valve", "x": 5183, "y": 2431, "rot": 0, "name": "V32", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 70, "type": "valve", "x": 5183, "y": 3147, "rot": 180, "name": "V33", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 71, "type": "valve", "x": 5221, "y": 3223, "rot": 0, "name": "V34", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 72, "type": "valve", "x": 5183, "y": 2563, "rot": 180, "name": "V35", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 73, "type": "valve", "x": 5202, "y": 2620, "rot": 0, "name": "V36", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 74, "type": "valve", "x": 1244, "y": 1168, "rot": 270, "name": "V37", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 75, "type": "valve", "x": 1282, "y": 1206, "rot": 90, "name": "V38", "props": {"kvs": 600, "open": 100, "char": "lin"}}, {"id": 76, "type": "valve", "x": 5258, "y": 1098, "rot": 270, "name": "FV1", "props": {"kvs": 400, "open": 100, "char": "eq"}}, {"id": 77, "type": "valve", "x": 5520, "y": 4523, "rot": 180, "name": "FV2", "props": {"kvs": 400, "open": 100, "char": "eq"}}, {"id": 78, "type": "valve", "x": 5674, "y": 1564, "rot": 90, "name": "V12", "props": {"kvs": 300, "open": 0, "char": "lin"}}, {"id": 79, "type": "valve", "x": 3921, "y": 697, "rot": 0, "name": "V13", "props": {"kvs": 300, "open": 0, "char": "lin"}}, {"id": 80, "type": "valve", "x": 5541, "y": 2657, "rot": 90, "name": "V22", "props": {"kvs": 300, "open": 0, "char": "lin"}}, {"id": 81, "type": "junc", "x": 5051, "y": 640, "rot": 0, "name": "nó", "props": {}}, {"id": 83, "type": "junc", "x": 5146, "y": 640, "rot": 0, "name": "nó", "props": {}}, {"id": 85, "type": "junc", "x": 5240, "y": 640, "rot": 0, "name": "nó", "props": {}}, {"id": 89, "type": "junc", "x": 5410, "y": 904, "rot": 0, "name": "nó", "props": {}}, {"id": 92, "type": "junc", "x": 5410, "y": 848, "rot": 0, "name": "nó", "props": {}}, {"id": 94, "type": "junc", "x": 5410, "y": 810, "rot": 0, "name": "nó", "props": {}}, {"id": 97, "type": "junc", "x": 5410, "y": 716, "rot": 0, "name": "nó", "props": {}}, {"id": 100, "type": "junc", "x": 5522, "y": 697, "rot": 0, "name": "nó", "props": {}}, {"id": 102, "type": "junc", "x": 5522, "y": 791, "rot": 0, "name": "nó", "props": {}}, {"id": 104, "type": "junc", "x": 5522, "y": 886, "rot": 0, "name": "nó", "props": {}}, {"id": 108, "type": "junc", "x": 4599, "y": 980, "rot": 0, "name": "nó", "props": {}}, {"id": 113, "type": "junc", "x": 4411, "y": 1112, "rot": 0, "name": "nó", "props": {}}, {"id": 117, "type": "junc", "x": 4260, "y": 1130, "rot": 0, "name": "nó", "props": {}}, {"id": 122, "type": "junc", "x": 3940, "y": 810, "rot": 0, "name": "nó", "props": {}}, {"id": 123, "type": "junc", "x": 1810, "y": 1262, "rot": 0, "name": "nó", "props": {}}, {"id": 125, "type": "junc", "x": 5070, "y": 791, "rot": 0, "name": "nó", "props": {}}, {"id": 128, "type": "junc", "x": 5843, "y": 1545, "rot": 0, "name": "nó", "props": {}}, {"id": 130, "type": "junc", "x": 5674, "y": 1545, "rot": 0, "name": "nó", "props": {}}, {"id": 134, "type": "junc", "x": 5861, "y": 1394, "rot": 0, "name": "nó", "props": {}}, {"id": 137, "type": "junc", "x": 5899, "y": 1394, "rot": 0, "name": "nó", "props": {}}, {"id": 140, "type": "junc", "x": 5296, "y": 1489, "rot": 0, "name": "nó", "props": {}}, {"id": 142, "type": "junc", "x": 5296, "y": 1545, "rot": 0, "name": "nó", "props": {}}, {"id": 144, "type": "junc", "x": 5296, "y": 1903, "rot": 0, "name": "nó", "props": {}}, {"id": 146, "type": "junc", "x": 5975, "y": 1206, "rot": 0, "name": "nó", "props": {}}, {"id": 149, "type": "junc", "x": 5258, "y": 1583, "rot": 0, "name": "nó", "props": {}}, {"id": 150, "type": "junc", "x": 5258, "y": 1451, "rot": 0, "name": "nó", "props": {}}, {"id": 153, "type": "junc", "x": 5674, "y": 1583, "rot": 0, "name": "nó", "props": {}}, {"id": 155, "type": "junc", "x": 6088, "y": 1319, "rot": 0, "name": "nó", "props": {}}, {"id": 158, "type": "junc", "x": 5993, "y": 1319, "rot": 0, "name": "nó", "props": {}}, {"id": 162, "type": "junc", "x": 1847, "y": 1300, "rot": 0, "name": "nó", "props": {}}, {"id": 163, "type": "junc", "x": 3902, "y": 829, "rot": 0, "name": "nó", "props": {}}, {"id": 165, "type": "junc", "x": 1376, "y": 1300, "rot": 0, "name": "nó", "props": {}}, {"id": 167, "type": "junc", "x": 1282, "y": 1300, "rot": 0, "name": "nó", "props": {}}, {"id": 171, "type": "junc", "x": 3940, "y": 697, "rot": 0, "name": "nó", "props": {}}, {"id": 173, "type": "junc", "x": 3940, "y": 584, "rot": 0, "name": "nó", "props": {}}, {"id": 175, "type": "junc", "x": 3902, "y": 584, "rot": 0, "name": "nó", "props": {}}, {"id": 180, "type": "junc", "x": 3920, "y": 490, "rot": 0, "name": "nó", "props": {}}, {"id": 183, "type": "junc", "x": 3902, "y": 697, "rot": 0, "name": "nó", "props": {}}, {"id": 186, "type": "junc", "x": 1282, "y": 1262, "rot": 0, "name": "nó", "props": {}}, {"id": 188, "type": "junc", "x": 1471, "y": 1262, "rot": 0, "name": "nó", "props": {}}, {"id": 192, "type": "junc", "x": 5843, "y": 2638, "rot": 0, "name": "nó", "props": {}}, {"id": 194, "type": "junc", "x": 5541, "y": 2638, "rot": 0, "name": "nó", "props": {}}, {"id": 197, "type": "junc", "x": 5296, "y": 2620, "rot": 0, "name": "nó", "props": {}}, {"id": 199, "type": "junc", "x": 5824, "y": 2506, "rot": 0, "name": "nó", "props": {}}, {"id": 202, "type": "junc", "x": 5899, "y": 2506, "rot": 0, "name": "nó", "props": {}}, {"id": 205, "type": "junc", "x": 5258, "y": 2676, "rot": 0, "name": "nó", "props": {}}, {"id": 207, "type": "junc", "x": 5541, "y": 2676, "rot": 0, "name": "nó", "props": {}}, {"id": 209, "type": "junc", "x": 6088, "y": 2468, "rot": 0, "name": "nó", "props": {}}, {"id": 212, "type": "junc", "x": 5993, "y": 2468, "rot": 0, "name": "nó", "props": {}}, {"id": 216, "type": "junc", "x": 5975, "y": 2318, "rot": 0, "name": "nó", "props": {}}, {"id": 220, "type": "junc", "x": 5296, "y": 2393, "rot": 0, "name": "nó", "props": {}}, {"id": 222, "type": "junc", "x": 5258, "y": 2450, "rot": 0, "name": "nó", "props": {}}, {"id": 224, "type": "junc", "x": 5296, "y": 3147, "rot": 0, "name": "nó", "props": {}}, {"id": 226, "type": "junc", "x": 5296, "y": 2563, "rot": 0, "name": "nó", "props": {}}, {"id": 231, "type": "junc", "x": 1847, "y": 1394, "rot": 0, "name": "nó", "props": {}}, {"id": 233, "type": "junc", "x": 1866, "y": 1564, "rot": 0, "name": "nó", "props": {}}, {"id": 240, "type": "junc", "x": 1376, "y": 2676, "rot": 0, "name": "nó", "props": {}}, {"id": 242, "type": "junc", "x": 1395, "y": 2864, "rot": 0, "name": "nó", "props": {}}, {"id": 246, "type": "junc", "x": 5164, "y": 791, "rot": 0, "name": "nó", "props": {}}, {"id": 248, "type": "junc", "x": 5258, "y": 791, "rot": 0, "name": "nó", "props": {}}, {"id": 260, "type": "junc", "x": 4618, "y": 961, "rot": 0, "name": "nó", "props": {}}, {"id": 270, "type": "junc", "x": 3883, "y": 490, "rot": 0, "name": "nó", "props": {}}, {"id": 275, "type": "junc", "x": 5258, "y": 2620, "rot": 0, "name": "nó", "props": {}}, {"id": 277, "type": "junc", "x": 5258, "y": 1941, "rot": 0, "name": "nó", "props": {}}, {"id": 286, "type": "junc", "x": 5258, "y": 3223, "rot": 0, "name": "nó", "props": {}}, {"id": 288, "type": "junc", "x": 5296, "y": 3806, "rot": 0, "name": "nó", "props": {}}, {"id": 290, "type": "junc", "x": 5258, "y": 3806, "rot": 0, "name": "nó", "props": {}}], "wires": [{"id": 82, "fa": 1, "fp": 1, "ta": 81, "tp": 0, "pts": [[5051, 678], [5051, 640]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 84, "fa": 81, "fp": 1, "ta": 83, "tp": 0, "pts": [[5051, 640], [5146, 640]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 86, "fa": 3, "fp": 1, "ta": 85, "tp": 0, "pts": [[5240, 678], [5240, 640]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 87, "fa": 85, "fp": 1, "ta": 83, "tp": 1, "pts": [[5240, 640], [5146, 640]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 88, "fa": 85, "fp": 2, "ta": 26, "tp": 0, "pts": [[5240, 640], [5240, 603], [5334, 603], [5334, 961], [4938, 961]], "dn": "DN150 (6\")", "di": 154.1, "L": 36.9, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 90, "fa": 26, "fp": 1, "ta": 89, "tp": 0, "pts": [[4938, 980], [5410, 980], [5410, 904]], "dn": "DN150 (6\")", "di": 154.1, "L": 22.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 91, "fa": 89, "fp": 1, "ta": 6, "tp": 0, "pts": [[5410, 904], [5447, 904]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.5, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 93, "fa": 89, "fp": 2, "ta": 92, "tp": 0, "pts": [[5410, 904], [5410, 848]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 95, "fa": 92, "fp": 1, "ta": 94, "tp": 0, "pts": [[5410, 848], [5410, 810]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 96, "fa": 94, "fp": 1, "ta": 5, "tp": 0, "pts": [[5410, 810], [5447, 810]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.5, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 98, "fa": 94, "fp": 2, "ta": 97, "tp": 0, "pts": [[5410, 810], [5410, 716]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 99, "fa": 97, "fp": 1, "ta": 4, "tp": 0, "pts": [[5410, 716], [5447, 716]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.5, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 101, "fa": 4, "fp": 1, "ta": 100, "tp": 0, "pts": [[5504, 697], [5522, 697]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 103, "fa": 100, "fp": 1, "ta": 102, "tp": 0, "pts": [[5522, 697], [5522, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 105, "fa": 102, "fp": 1, "ta": 104, "tp": 0, "pts": [[5522, 791], [5522, 886]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 106, "fa": 104, "fp": 1, "ta": 49, "tp": 0, "pts": [[5522, 886], [5522, 1018], [5296, 1018], [5296, 1319]], "dn": "DN150 (6\")", "di": 154.1, "L": 27.5, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 107, "fa": 43, "fp": 1, "ta": 92, "tp": 2, "pts": [[5164, 848], [5410, 848]], "dn": "DN150 (6\")", "di": 154.1, "L": 10.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 109, "fa": 25, "fp": 1, "ta": 108, "tp": 0, "pts": [[4561, 980], [4599, 980]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 110, "fa": 108, "fp": 1, "ta": 45, "tp": 1, "pts": [[4599, 980], [4637, 980], [4637, 923]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 111, "fa": 45, "fp": 0, "ta": 97, "tp": 2, "pts": [[4637, 886], [4637, 584], [5410, 584], [5410, 716]], "dn": "DN150 (6\")", "di": 154.1, "L": 50.3, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 112, "fa": 81, "fp": 2, "ta": 44, "tp": 0, "pts": [[5051, 640], [5051, 603], [4618, 603], [4618, 923]], "dn": "DN150 (6\")", "di": 154.1, "L": 33.0, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 114, "fa": 46, "fp": 1, "ta": 113, "tp": 0, "pts": [[4599, 1055], [4599, 1112], [4411, 1112]], "dn": "DN100 (4\")", "di": 102.3, "L": 10.2, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 115, "fa": 113, "fp": 1, "ta": 7, "tp": 0, "pts": [[4411, 1112], [4411, 1074], [4373, 1074]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.2, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 116, "fa": 113, "fp": 2, "ta": 8, "tp": 0, "pts": [[4411, 1112], [4411, 1130], [4373, 1130]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 118, "fa": 7, "fp": 1, "ta": 117, "tp": 0, "pts": [[4316, 1093], [4260, 1093], [4260, 1130]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 119, "fa": 117, "fp": 1, "ta": 35, "tp": 0, "pts": [[4260, 1130], [4109, 1130], [4109, 1470]], "dn": "DN100 (4\")", "di": 102.3, "L": 20.5, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 120, "fa": 8, "fp": 1, "ta": 117, "tp": 2, "pts": [[4316, 1150], [4260, 1150], [4260, 1130]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 121, "fa": 35, "fp": 1, "ta": 47, "tp": 0, "pts": [[4147, 1470], [4147, 1206], [4618, 1206], [4618, 1112]], "dn": "DN100 (4\")", "di": 102.3, "L": 34.5, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 124, "fa": 122, "fp": 0, "ta": 123, "tp": 0, "pts": [[3940, 810], [3732, 810], [1998, 810], [1998, 1262], [1810, 1262]], "dn": "DN150 (6\")", "di": 154.1, "L": 107.6, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 126, "fa": 50, "fp": 1, "ta": 125, "tp": 0, "pts": [[3977, 810], [5070, 810], [5070, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 46.3, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 127, "fa": 100, "fp": 2, "ta": 51, "tp": 0, "pts": [[5522, 697], [5579, 697], [5579, 942], [5070, 942], [5070, 829], [4034, 829]], "dn": "DN150 (6\")", "di": 154.1, "L": 81.6, "K": 1.9, "eps": 0.045, "n": 1}, {"id": 129, "fa": 9, "fp": 1, "ta": 128, "tp": 0, "pts": [[5843, 1470], [5843, 1545]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 131, "fa": 128, "fp": 1, "ta": 130, "tp": 0, "pts": [[5843, 1545], [5674, 1545]], "dn": "DN100 (4\")", "di": 102.3, "L": 7.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 132, "fa": 130, "fp": 1, "ta": 58, "tp": 1, "pts": [[5674, 1545], [5428, 1545]], "dn": "DN100 (4\")", "di": 102.3, "L": 10.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 133, "fa": 10, "fp": 1, "ta": 128, "tp": 2, "pts": [[5918, 1470], [5918, 1545], [5843, 1545]], "dn": "DN100 (4\")", "di": 102.3, "L": 6.3, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 135, "fa": 65, "fp": 0, "ta": 134, "tp": 0, "pts": [[5541, 1338], [5541, 1300], [5861, 1300], [5861, 1394]], "dn": "DN100 (4\")", "di": 102.3, "L": 18.9, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 136, "fa": 134, "fp": 1, "ta": 9, "tp": 0, "pts": [[5861, 1394], [5824, 1394], [5824, 1413]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 138, "fa": 134, "fp": 2, "ta": 137, "tp": 0, "pts": [[5861, 1394], [5899, 1394]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 139, "fa": 137, "fp": 1, "ta": 10, "tp": 0, "pts": [[5899, 1394], [5899, 1413]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 141, "fa": 140, "fp": 0, "ta": 49, "tp": 1, "pts": [[5296, 1489], [5296, 1451], [5296, 1357]], "dn": "DN150 (6\")", "di": 154.1, "L": 5.5, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 143, "fa": 140, "fp": 1, "ta": 142, "tp": 0, "pts": [[5296, 1489], [5296, 1545]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 145, "fa": 142, "fp": 1, "ta": 144, "tp": 0, "pts": [[5296, 1545], [5296, 1677], [5296, 1903]], "dn": "DN150 (6\")", "di": 154.1, "L": 14.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 147, "fa": 12, "fp": 1, "ta": 146, "tp": 0, "pts": [[6069, 1244], [6069, 1206], [5975, 1206]], "dn": "DN100 (4\")", "di": 102.3, "L": 5.5, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 148, "fa": 146, "fp": 1, "ta": 64, "tp": 0, "pts": [[5975, 1206], [5522, 1206], [5522, 1300]], "dn": "DN100 (4\")", "di": 102.3, "L": 22.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 151, "fa": 149, "fp": 0, "ta": 150, "tp": 0, "pts": [[5258, 1583], [5258, 1545], [5258, 1451]], "dn": "DN150 (6\")", "di": 154.1, "L": 5.5, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 152, "fa": 149, "fp": 1, "ta": 59, "tp": 1, "pts": [[5258, 1583], [5447, 1583]], "dn": "DN100 (4\")", "di": 102.3, "L": 7.8, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 154, "fa": 59, "fp": 0, "ta": 153, "tp": 0, "pts": [[5485, 1583], [5674, 1583]], "dn": "DN100 (4\")", "di": 102.3, "L": 7.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 156, "fa": 153, "fp": 1, "ta": 155, "tp": 0, "pts": [[5674, 1583], [6088, 1583], [6088, 1319]], "dn": "DN100 (4\")", "di": 102.3, "L": 28.2, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 157, "fa": 155, "fp": 1, "ta": 12, "tp": 0, "pts": [[6088, 1319], [6088, 1300]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 159, "fa": 155, "fp": 2, "ta": 158, "tp": 0, "pts": [[6088, 1319], [5993, 1319]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 160, "fa": 158, "fp": 1, "ta": 11, "tp": 0, "pts": [[5993, 1319], [5993, 1300]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 161, "fa": 137, "fp": 2, "ta": 158, "tp": 2, "pts": [[5899, 1394], [5993, 1394], [5993, 1319]], "dn": "DN100 (4\")", "di": 102.3, "L": 7.1, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 164, "fa": 162, "fp": 0, "ta": 163, "tp": 0, "pts": [[1847, 1300], [2036, 1300], [2036, 829], [3732, 829], [3902, 829]], "dn": "DN150 (6\")", "di": 154.1, "L": 105.2, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 166, "fa": 162, "fp": 1, "ta": 165, "tp": 0, "pts": [[1847, 1300], [1376, 1300]], "dn": "DN150 (6\")", "di": 154.1, "L": 19.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 168, "fa": 165, "fp": 1, "ta": 167, "tp": 0, "pts": [[1376, 1300], [1282, 1300]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 169, "fa": 167, "fp": 1, "ta": 31, "tp": 0, "pts": [[1282, 1300], [1112, 1300], [1112, 1338]], "dn": "DN100 (4\")", "di": 102.3, "L": 8.6, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 170, "fa": 30, "fp": 0, "ta": 158, "tp": 3, "pts": [[5673, 1074], [5673, 1112], [5918, 1112], [5918, 1319], [5993, 1319]], "dn": "DN100 (4\")", "di": 102.3, "L": 23.5, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 172, "fa": 53, "fp": 1, "ta": 171, "tp": 0, "pts": [[3940, 716], [3940, 697]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 174, "fa": 171, "fp": 1, "ta": 173, "tp": 0, "pts": [[3940, 697], [3940, 584]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 176, "fa": 173, "fp": 1, "ta": 175, "tp": 0, "pts": [[3940, 584], [3902, 584]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 177, "fa": 175, "fp": 1, "ta": 14, "tp": 0, "pts": [[3902, 584], [3902, 546]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 178, "fa": 173, "fp": 2, "ta": 15, "tp": 0, "pts": [[3940, 584], [3958, 584], [3958, 546]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 179, "fa": 175, "fp": 2, "ta": 13, "tp": 0, "pts": [[3902, 584], [3845, 584], [3845, 546]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 181, "fa": 15, "fp": 1, "ta": 180, "tp": 0, "pts": [[3940, 490], [3920, 490]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 182, "fa": 180, "fp": 1, "ta": 29, "tp": 0, "pts": [[3920, 490], [3920, 433], [3449, 433], [3449, 509], [3430, 509]], "dn": "DN100 (4\")", "di": 102.3, "L": 25.9, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 184, "fa": 29, "fp": 1, "ta": 183, "tp": 0, "pts": [[3430, 527], [3808, 527], [3808, 659], [3902, 659], [3902, 697]], "dn": "DN100 (4\")", "di": 102.3, "L": 26.7, "K": 1.5, "eps": 0.045, "n": 1}, {"id": 185, "fa": 183, "fp": 1, "ta": 52, "tp": 0, "pts": [[3902, 697], [3902, 735]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 187, "fa": 31, "fp": 1, "ta": 186, "tp": 0, "pts": [[1075, 1338], [1075, 1262], [1282, 1262]], "dn": "DN100 (4\")", "di": 102.3, "L": 11.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 189, "fa": 186, "fp": 1, "ta": 188, "tp": 0, "pts": [[1282, 1262], [1471, 1262]], "dn": "DN150 (6\")", "di": 154.1, "L": 7.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 190, "fa": 188, "fp": 1, "ta": 123, "tp": 1, "pts": [[1471, 1262], [1810, 1262]], "dn": "DN150 (6\")", "di": 154.1, "L": 14.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 191, "fa": 57, "fp": 0, "ta": 140, "tp": 2, "pts": [[5202, 1489], [5296, 1489]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 193, "fa": 17, "fp": 1, "ta": 192, "tp": 0, "pts": [[5918, 2600], [5918, 2638], [5843, 2638]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 195, "fa": 192, "fp": 1, "ta": 194, "tp": 0, "pts": [[5843, 2638], [5541, 2638]], "dn": "DN100 (4\")", "di": 102.3, "L": 12.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 196, "fa": 194, "fp": 1, "ta": 60, "tp": 1, "pts": [[5541, 2638], [5428, 2638]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 198, "fa": 60, "fp": 0, "ta": 197, "tp": 0, "pts": [[5390, 2638], [5296, 2638], [5296, 2620]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 200, "fa": 63, "fp": 1, "ta": 199, "tp": 0, "pts": [[5579, 2393], [5824, 2393], [5824, 2506]], "dn": "DN100 (4\")", "di": 102.3, "L": 14.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 201, "fa": 199, "fp": 1, "ta": 16, "tp": 0, "pts": [[5824, 2506], [5824, 2544]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 203, "fa": 199, "fp": 2, "ta": 202, "tp": 0, "pts": [[5824, 2506], [5899, 2506]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 204, "fa": 202, "fp": 1, "ta": 17, "tp": 0, "pts": [[5899, 2506], [5899, 2544]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 206, "fa": 205, "fp": 0, "ta": 61, "tp": 1, "pts": [[5258, 2676], [5353, 2676]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 208, "fa": 61, "fp": 0, "ta": 207, "tp": 0, "pts": [[5390, 2676], [5541, 2676]], "dn": "DN100 (4\")", "di": 102.3, "L": 6.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 210, "fa": 207, "fp": 1, "ta": 209, "tp": 0, "pts": [[5541, 2676], [6088, 2676], [6088, 2468]], "dn": "DN100 (4\")", "di": 102.3, "L": 31.4, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 211, "fa": 209, "fp": 1, "ta": 19, "tp": 0, "pts": [[6088, 2468], [6088, 2431]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 213, "fa": 209, "fp": 2, "ta": 212, "tp": 0, "pts": [[6088, 2468], [5993, 2468]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 214, "fa": 212, "fp": 1, "ta": 18, "tp": 0, "pts": [[5993, 2468], [5993, 2431]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 215, "fa": 202, "fp": 2, "ta": 212, "tp": 2, "pts": [[5899, 2506], [5993, 2506], [5993, 2468]], "dn": "DN100 (4\")", "di": 102.3, "L": 5.5, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 217, "fa": 19, "fp": 1, "ta": 216, "tp": 0, "pts": [[6069, 2374], [6069, 2318], [5975, 2318]], "dn": "DN100 (4\")", "di": 102.3, "L": 6.3, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 218, "fa": 216, "fp": 1, "ta": 62, "tp": 0, "pts": [[5975, 2318], [5522, 2318], [5522, 2336]], "dn": "DN100 (4\")", "di": 102.3, "L": 19.6, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 219, "fa": 144, "fp": 1, "ta": 66, "tp": 0, "pts": [[5296, 1903], [5183, 1903]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 221, "fa": 220, "fp": 0, "ta": 68, "tp": 0, "pts": [[5296, 2393], [5221, 2393]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 223, "fa": 69, "fp": 1, "ta": 222, "tp": 0, "pts": [[5202, 2431], [5258, 2431], [5258, 2450]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 225, "fa": 224, "fp": 0, "ta": 70, "tp": 0, "pts": [[5296, 3147], [5202, 3147]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 227, "fa": 226, "fp": 0, "ta": 72, "tp": 0, "pts": [[5296, 2563], [5202, 2563]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 228, "fa": 72, "fp": 1, "ta": 20, "tp": 0, "pts": [[5164, 2563], [4957, 2563], [4957, 4485], [5918, 4485]], "dn": "DN100 (4\")", "di": 102.3, "L": 128.8, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 229, "fa": 20, "fp": 1, "ta": 40, "tp": 0, "pts": [[5975, 4466], [6880, 4466], [6880, 4561]], "dn": "DN100 (4\")", "di": 102.3, "L": 41.6, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 230, "fa": 40, "fp": 1, "ta": 77, "tp": 0, "pts": [[6842, 4579], [6842, 4523], [5532, 4523]], "dn": "DN100 (4\")", "di": 102.3, "L": 56.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 232, "fa": 231, "fp": 0, "ta": 22, "tp": 0, "pts": [[1847, 1394], [1904, 1394], [1904, 1451]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 234, "fa": 22, "fp": 1, "ta": 233, "tp": 0, "pts": [[1923, 1507], [1923, 1564], [1866, 1564]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 235, "fa": 233, "fp": 1, "ta": 33, "tp": 0, "pts": [[1866, 1564], [1866, 1658], [227, 1658]], "dn": "DN100 (4\")", "di": 102.3, "L": 72.2, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 236, "fa": 33, "fp": 1, "ta": 123, "tp": 2, "pts": [[227, 1715], [1810, 1715], [1810, 1262]], "dn": "DN100 (4\")", "di": 102.3, "L": 84.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 237, "fa": 167, "fp": 2, "ta": 74, "tp": 0, "pts": [[1282, 1300], [1244, 1300], [1244, 1187]], "dn": "DN100 (4\")", "di": 102.3, "L": 6.3, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 238, "fa": 74, "fp": 1, "ta": 32, "tp": 0, "pts": [[1244, 1150], [1244, 640], [604, 640]], "dn": "DN100 (4\")", "di": 102.3, "L": 47.9, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 239, "fa": 32, "fp": 1, "ta": 75, "tp": 0, "pts": [[622, 603], [1282, 603], [1282, 1187]], "dn": "DN100 (4\")", "di": 102.3, "L": 51.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 241, "fa": 240, "fp": 0, "ta": 24, "tp": 0, "pts": [[1376, 2676], [1433, 2676], [1433, 2732]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 243, "fa": 24, "fp": 1, "ta": 242, "tp": 0, "pts": [[1451, 2789], [1451, 2845], [1395, 2845], [1395, 2864]], "dn": "DN100 (4\")", "di": 102.3, "L": 5.5, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 244, "fa": 34, "fp": 1, "ta": 188, "tp": 2, "pts": [[245, 2959], [1471, 2959], [1471, 1262]], "dn": "DN100 (4\")", "di": 102.3, "L": 121.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 245, "fa": 1, "fp": 0, "ta": 125, "tp": 1, "pts": [[5070, 735], [5070, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 247, "fa": 2, "fp": 0, "ta": 246, "tp": 0, "pts": [[5164, 735], [5164, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 249, "fa": 3, "fp": 0, "ta": 248, "tp": 0, "pts": [[5258, 735], [5258, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 250, "fa": 48, "fp": 0, "ta": 150, "tp": 1, "pts": [[5258, 1338], [5258, 1451]], "dn": "DN150 (6\")", "di": 154.1, "L": 4.7, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 251, "fa": 248, "fp": 1, "ta": 76, "tp": 1, "pts": [[5258, 791], [5258, 1086]], "dn": "DN150 (6\")", "di": 154.1, "L": 12.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 252, "fa": 125, "fp": 2, "ta": 42, "tp": 0, "pts": [[5070, 791], [5089, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 253, "fa": 42, "fp": 1, "ta": 246, "tp": 1, "pts": [[5126, 791], [5164, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 254, "fa": 246, "fp": 2, "ta": 41, "tp": 0, "pts": [[5164, 791], [5202, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 255, "fa": 41, "fp": 1, "ta": 248, "tp": 2, "pts": [[5240, 791], [5258, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 256, "fa": 83, "fp": 2, "ta": 2, "tp": 1, "pts": [[5146, 640], [5146, 678]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 257, "fa": 246, "fp": 3, "ta": 43, "tp": 0, "pts": [[5164, 791], [5164, 810]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 258, "fa": 5, "fp": 1, "ta": 102, "tp": 2, "pts": [[5504, 791], [5522, 791]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 259, "fa": 6, "fp": 1, "ta": 104, "tp": 2, "pts": [[5504, 886], [5522, 886]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 261, "fa": 25, "fp": 0, "ta": 260, "tp": 0, "pts": [[4561, 961], [4618, 961]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 262, "fa": 108, "fp": 2, "ta": 46, "tp": 0, "pts": [[4599, 980], [4599, 1018]], "dn": "DN150 (6\")", "di": 154.1, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 263, "fa": 260, "fp": 1, "ta": 47, "tp": 1, "pts": [[4618, 961], [4618, 1074]], "dn": "DN100 (4\")", "di": 102.3, "L": 4.7, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 264, "fa": 163, "fp": 1, "ta": 51, "tp": 1, "pts": [[3902, 829], [3996, 829]], "dn": "DN150 (6\")", "di": 154.1, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 265, "fa": 142, "fp": 2, "ta": 58, "tp": 0, "pts": [[5296, 1545], [5390, 1545]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 266, "fa": 65, "fp": 1, "ta": 27, "tp": 1, "pts": [[5541, 1375], [5541, 1394]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 267, "fa": 64, "fp": 1, "ta": 27, "tp": 0, "pts": [[5522, 1338], [5522, 1394]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 268, "fa": 146, "fp": 2, "ta": 11, "tp": 1, "pts": [[5975, 1206], [5975, 1244]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 269, "fa": 53, "fp": 0, "ta": 122, "tp": 1, "pts": [[3940, 754], [3940, 810]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 271, "fa": 270, "fp": 0, "ta": 180, "tp": 2, "pts": [[3883, 490], [3920, 490]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 272, "fa": 13, "fp": 1, "ta": 270, "tp": 1, "pts": [[3826, 490], [3883, 490]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 273, "fa": 52, "fp": 1, "ta": 163, "tp": 2, "pts": [[3902, 772], [3902, 829]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 274, "fa": 54, "fp": 0, "ta": 222, "tp": 1, "pts": [[5258, 2224], [5258, 2450]], "dn": "DN150 (6\")", "di": 154.1, "L": 9.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 276, "fa": 222, "fp": 2, "ta": 275, "tp": 0, "pts": [[5258, 2450], [5258, 2582], [5258, 2620]], "dn": "DN150 (6\")", "di": 154.1, "L": 7.1, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 278, "fa": 149, "fp": 2, "ta": 277, "tp": 0, "pts": [[5258, 1583], [5258, 1941]], "dn": "DN150 (6\")", "di": 154.1, "L": 14.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 279, "fa": 277, "fp": 1, "ta": 54, "tp": 1, "pts": [[5258, 1941], [5258, 2186]], "dn": "DN150 (6\")", "di": 154.1, "L": 10.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 280, "fa": 144, "fp": 2, "ta": 55, "tp": 0, "pts": [[5296, 1903], [5296, 2148]], "dn": "DN150 (6\")", "di": 154.1, "L": 10.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 281, "fa": 55, "fp": 1, "ta": 220, "tp": 1, "pts": [[5296, 2186], [5296, 2393]], "dn": "DN150 (6\")", "di": 154.1, "L": 8.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 282, "fa": 220, "fp": 2, "ta": 226, "tp": 1, "pts": [[5296, 2393], [5296, 2563]], "dn": "DN150 (6\")", "di": 154.1, "L": 7.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 283, "fa": 226, "fp": 2, "ta": 197, "tp": 1, "pts": [[5296, 2563], [5296, 2620]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 284, "fa": 197, "fp": 2, "ta": 224, "tp": 1, "pts": [[5296, 2620], [5296, 2808], [5296, 3147]], "dn": "DN150 (6\")", "di": 154.1, "L": 22.0, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 285, "fa": 275, "fp": 1, "ta": 205, "tp": 1, "pts": [[5258, 2620], [5258, 2676]], "dn": "DN150 (6\")", "di": 154.1, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 287, "fa": 205, "fp": 2, "ta": 286, "tp": 0, "pts": [[5258, 2676], [5258, 2808], [5258, 3223]], "dn": "DN150 (6\")", "di": 154.1, "L": 22.8, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 289, "fa": 224, "fp": 2, "ta": 288, "tp": 0, "pts": [[5296, 3147], [5296, 3806]], "dn": "DN150 (6\")", "di": 154.1, "L": 27.5, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 291, "fa": 286, "fp": 1, "ta": 290, "tp": 0, "pts": [[5258, 3223], [5258, 3806]], "dn": "DN150 (6\")", "di": 154.1, "L": 24.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 292, "fa": 56, "fp": 0, "ta": 150, "tp": 2, "pts": [[5183, 1451], [5258, 1451]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 293, "fa": 36, "fp": 1, "ta": 56, "tp": 1, "pts": [[5089, 1451], [5146, 1451]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 294, "fa": 36, "fp": 0, "ta": 57, "tp": 1, "pts": [[5089, 1489], [5164, 1489]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 295, "fa": 16, "fp": 1, "ta": 192, "tp": 2, "pts": [[5843, 2600], [5843, 2638]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 296, "fa": 63, "fp": 0, "ta": 28, "tp": 1, "pts": [[5541, 2393], [5541, 2412]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 297, "fa": 62, "fp": 1, "ta": 28, "tp": 0, "pts": [[5522, 2374], [5522, 2412]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 298, "fa": 216, "fp": 2, "ta": 18, "tp": 1, "pts": [[5975, 2318], [5975, 2374]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 299, "fa": 37, "fp": 0, "ta": 66, "tp": 1, "pts": [[5089, 1903], [5146, 1903]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 300, "fa": 37, "fp": 1, "ta": 67, "tp": 0, "pts": [[5089, 1941], [5183, 1941]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 301, "fa": 67, "fp": 1, "ta": 277, "tp": 2, "pts": [[5221, 1941], [5258, 1941]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 302, "fa": 38, "fp": 0, "ta": 68, "tp": 1, "pts": [[5108, 2393], [5183, 2393]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.2, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 303, "fa": 38, "fp": 1, "ta": 69, "tp": 0, "pts": [[5108, 2431], [5164, 2431]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 304, "fa": 39, "fp": 0, "ta": 70, "tp": 1, "pts": [[5146, 3147], [5164, 3147]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 305, "fa": 39, "fp": 1, "ta": 71, "tp": 0, "pts": [[5146, 3223], [5202, 3223]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 306, "fa": 71, "fp": 1, "ta": 286, "tp": 2, "pts": [[5240, 3223], [5258, 3223]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.0, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 307, "fa": 73, "fp": 1, "ta": 275, "tp": 2, "pts": [[5221, 2620], [5258, 2620]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 308, "fa": 162, "fp": 2, "ta": 231, "tp": 1, "pts": [[1847, 1300], [1847, 1394]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 309, "fa": 231, "fp": 2, "ta": 21, "tp": 0, "pts": [[1847, 1394], [1847, 1451]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 310, "fa": 21, "fp": 1, "ta": 233, "tp": 2, "pts": [[1866, 1507], [1866, 1564]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.4, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 311, "fa": 75, "fp": 1, "ta": 186, "tp": 2, "pts": [[1282, 1225], [1282, 1262]], "dn": "DN100 (4\")", "di": 102.3, "L": 1.6, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 312, "fa": 165, "fp": 2, "ta": 240, "tp": 1, "pts": [[1376, 1300], [1376, 2676]], "dn": "DN100 (4\")", "di": 102.3, "L": 57.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 313, "fa": 240, "fp": 2, "ta": 23, "tp": 0, "pts": [[1376, 2676], [1376, 2732]], "dn": "DN100 (4\")", "di": 102.3, "L": 2.3, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 314, "fa": 23, "fp": 1, "ta": 242, "tp": 1, "pts": [[1395, 2789], [1395, 2864]], "dn": "DN100 (4\")", "di": 102.3, "L": 3.1, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 315, "fa": 242, "fp": 2, "ta": 34, "tp": 0, "pts": [[1395, 2864], [1395, 2883], [245, 2883]], "dn": "DN100 (4\")", "di": 102.3, "L": 48.7, "K": 0.7, "eps": 0.045, "n": 1}, {"id": 316, "fa": 76, "fp": 0, "ta": 48, "tp": 1, "pts": [[5258, 1110], [5258, 1300]], "dn": "DN150 (6\")", "di": 154.1, "L": 7.9, "K": 0.3, "eps": 0.045, "n": 1}, {"id": 317, "fa": 77, "fp": 1, "ta": 73, "tp": 0, "pts": [[5508, 4523], [4919, 4523], [4919, 2620], [5183, 2620]], "dn": "DN100 (4\")", "di": 102.3, "L": 114.8, "K": 1.1, "eps": 0.045, "n": 1}, {"id": 318, "fa": 14, "fp": 1, "ta": 270, "tp": 2, "pts": [[3883, 490]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 319, "fa": 44, "fp": 1, "ta": 260, "tp": 2, "pts": [[4618, 961]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 320, "fa": 50, "fp": 0, "ta": 122, "tp": 2, "pts": [[3940, 810]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 321, "fa": 78, "fp": 0, "ta": 130, "tp": 2, "pts": [[5674, 1545]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 322, "fa": 78, "fp": 1, "ta": 153, "tp": 2, "pts": [[5674, 1583]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 323, "fa": 79, "fp": 0, "ta": 183, "tp": 2, "pts": [[3902, 697]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 324, "fa": 79, "fp": 1, "ta": 171, "tp": 2, "pts": [[3940, 697]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 325, "fa": 80, "fp": 0, "ta": 194, "tp": 2, "pts": [[5541, 2638]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}, {"id": 326, "fa": 80, "fp": 1, "ta": 207, "tp": 2, "pts": [[5541, 2676]], "L": 0.5, "K": 0.2, "eps": 0.045, "n": 1}], "nxId": 327, "fluidKey": "meg25"};
+
+// ---------- início ----------
+let saved=null;try{saved=JSON.parse(localStorage.getItem('simhid_v7')||'null')}catch(e){}
+if(saved&&saved.comps&&saved.comps.length)loadData(saved);else loadEx('paralelo');
+render();
+</script>
+</body>
+</html>
