@@ -1,0 +1,549 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Hidráulico v6</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Calibri,Arial,sans-serif;background:#0a0e14;color:#c9d1d9;overflow:hidden;user-select:none}
+.top{background:#4F2170;height:36px;display:flex;align-items:center;padding:0 10px;gap:8px}
+.top h1{color:#fff;font-size:12px;white-space:nowrap}
+.sep{width:1px;height:20px;background:#ffffff30;flex-shrink:0}
+.mode button{padding:3px 8px;border:none;border-radius:3px;font-size:9px;cursor:pointer;color:#fff;background:#ffffff20}
+.mode button.active{background:#E18719}
+.info{color:#E18719;font-size:10px;margin-left:auto;white-space:nowrap}
+.btn{padding:3px 7px;border:none;border-radius:2px;cursor:pointer;font-size:9px;color:#fff}
+.bp{background:#4F2170}.bg{background:#238636}.bo{background:#9e6a03}
+.wrap{display:flex;height:calc(100vh - 36px)}
+.pal{width:150px;background:#0d1117;border-right:1px solid #1b2028;overflow-y:auto;padding:6px;flex-shrink:0}
+.pal h2{color:#E18719;font-size:9px;margin:6px 0 2px;border-bottom:1px solid #1b2028;padding-bottom:2px;text-transform:uppercase}
+.ci{display:flex;align-items:center;gap:5px;padding:5px;margin:2px 0;border-radius:3px;cursor:pointer;border:1px solid #1b2028;background:#0a0e14;font-size:9px}
+.ci:hover{background:#161b22;border-color:#30363d}
+.ci.sel{background:#1a1230;border-color:#E18719}
+.ci b{color:#e6edf3}.ci i{font-style:normal;color:#6e7681;font-size:8px}
+.mid{flex:1;position:relative;overflow:hidden}
+canvas#main{display:block}
+.rp{width:180px;background:#0d1117;border-left:1px solid #1b2028;overflow-y:auto;padding:6px;flex-shrink:0}
+.rp h2{color:#E18719;font-size:9px;margin:6px 0 2px;border-bottom:1px solid #1b2028;padding-bottom:2px;text-transform:uppercase}
+.mt{margin:2px 0;padding:3px 5px;background:#0a0e14;border-radius:2px;border-left:2px solid #4F2170}
+.mt .lb{font-size:7px;color:#6e7681;text-transform:uppercase}.mt .vl{font-size:11px;font-weight:bold}
+.ok{color:#3fb950}.bd{color:#f85149}
+.sb{margin:2px 0;padding:3px;border-radius:2px;font-size:8px;line-height:1.3}
+.sok{background:rgba(63,185,80,.08);border:1px solid #238636;color:#3fb950}
+.swn{background:rgba(210,153,34,.08);border:1px solid #9e6a03;color:#d29922}
+.sbd{background:rgba(248,81,73,.08);border:1px solid #da3633;color:#f85149}
+.prop{margin:3px 0}.prop label{font-size:7px;color:#6e7681;display:block;text-transform:uppercase}
+.prop input,.prop select{width:100%;padding:2px 4px;background:#161b22;border:1px solid #1b2028;border-radius:2px;color:#c9d1d9;font-size:10px;margin-top:1px}
+.ctx{position:fixed;background:#161b22;border:1px solid #30363d;border-radius:4px;padding:3px 0;z-index:50;min-width:120px;display:none}
+.ctx div{padding:4px 10px;font-size:9px;cursor:pointer}.ctx div:hover{background:#21262d}
+.toast{position:absolute;top:42px;left:50%;transform:translateX(-50%);background:rgba(79,33,112,.9);color:#fff;padding:4px 12px;border-radius:4px;font-size:10px;z-index:10;display:none;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="top">
+<h1>⚡ Simulador Hidráulico v6</h1><div class="sep"></div>
+<div class="mode">
+<button id="mSel" class="active" onclick="setMode('select')">🔲 Mover</button>
+<button id="mWire" onclick="setMode('wire')">〰️ Tubo</button>
+<button id="mDel" onclick="setMode('delete')">✕ Apagar</button>
+</div><div class="sep"></div>
+<button class="btn bg" onclick="simulate()">▶ Simular</button>
+<button class="btn bp" onclick="rotSel()">🔄 R</button>
+<button class="btn bo" onclick="clearAll()">🗑️</button>
+<button class="btn bp" onclick="loadEx()">📋 Ex</button>
+<div class="info" id="sBar">Clique na paleta → clique no canvas</div>
+</div>
+<div class="wrap">
+<div class="pal">
+<h2>⚡ Fontes</h2>
+<div class="ci" data-type="pump"><b>⬆ Bomba</b> <i>IN↓ OUT↑</i></div>
+<h2>❄️ Resfriamento</h2>
+<div class="ci" data-type="chiller"><b>❄ Chiller</b> <i>IN↓ OUT↑</i></div>
+<h2>🔥 Cargas</h2>
+<div class="ci" data-type="fancoil"><b>〰 Fancoil</b> <i>IN← OUT→</i></div>
+<div class="ci" data-type="load"><b>⚡ Carga</b> <i>IN← OUT→</i></div>
+<h2>🔧 Controle</h2>
+<div class="ci" data-type="valve"><b>◇ Válvula</b> <i>IN← OUT→</i></div>
+<h2>📦 Conexões</h2>
+<div class="ci" data-type="tee"><b>⊤ Tê</b> <i>3 portas</i></div>
+<div class="ci" data-type="cross"><b>✚ Cruzeta</b> <i>4 portas</i></div>
+<div class="ci" data-type="elbow"><b>⌐ Cotovelo</b> <i>2 portas</i></div>
+</div>
+<div class="mid" id="cWrap"><canvas id="main"></canvas><div class="toast" id="toast"></div></div>
+<div class="rp">
+<h2>📝 Propriedades</h2><div id="props" style="font-size:8px;color:#6e7681">Selecione um componente</div>
+<h2>📊 Circuito</h2>
+<div class="mt"><div class="lb">Componentes</div><div class="vl" id="rC">0</div></div>
+<div class="mt"><div class="lb">Tubos</div><div class="vl" id="rW">0</div></div>
+<div class="mt"><div class="lb">Vazão Total</div><div class="vl" id="rI">—</div></div>
+<h2>🔍 Diagnóstico</h2><div id="rD"><div class="sb swn">Monte o circuito e clique ▶</div></div>
+<h2>⌨️ Atalhos</h2>
+<div style="font-size:8px;color:#6e7681;line-height:1.6;padding:4px;background:#161b22;border-radius:3px">
+<b style="color:#E18719">R</b> Rotacionar 90°<br>
+<b style="color:#E18719">Del</b> Apagar<br>
+<b style="color:#E18719">Espaço</b> Simular<br>
+<b style="color:#E18719">1/2/3</b> Modos<br>
+<b style="color:#E18719">Esc</b> Cancelar<br>
+<b style="color:#E18719">F</b> Enquadrar<br>
+<b style="color:#E18719">G</b> Grid snap
+</div></div></div>
+<div class="ctx" id="ctxM">
+<div onclick="ctxA('ren')">✏️ Renomear</div>
+<div onclick="ctxA('dup')">📋 Duplicar</div>
+<div onclick="ctxA('rot')">🔄 Rotacionar</div>
+<div onclick="ctxA('tog')">🔧 Abrir/Fechar</div>
+<div onclick="ctxA('del')">🗑️ Apagar</div></div>
+<script>
+// =============================================
+// COMPONENT TYPES — ports are [localX, localY]
+// Port 0 = IN, Port 1 = OUT for 2-port devices
+// Tê: 0=left, 1=right, 2=bottom
+// Cross: 0=left, 1=right, 2=top, 3=bottom
+// =============================================
+const S=20; // grid
+const TC={
+  pump:{w:40,h:40,color:'#4F2170',dn:'Bomba',
+    ports:[[0,20],[0,-20]], // IN=bottom, OUT=top
+    dp:{flow:25,pressure:15},
+    draw:(c,p)=>{
+      c.strokeStyle='#4F2170';c.lineWidth=2;
+      c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.stroke();
+      // Arrow UP inside
+      c.fillStyle='#4F2170';
+      c.beginPath();c.moveTo(-5,4);c.lineTo(0,-6);c.lineTo(5,4);c.closePath();c.fill();
+    }},
+  chiller:{w:50,h:40,color:'#2D6EAA',dn:'Chiller',
+    ports:[[0,20],[0,-20]], // IN=bottom, OUT=top
+    dp:{capacity:200,tempOut:-4},
+    draw:(c)=>{
+      c.strokeStyle='#2D6EAA';c.lineWidth=2;
+      for(let i=0;i<3;i++){
+        c.beginPath();c.arc(-6,-8+i*8,4,Math.PI*1.5,Math.PI*.5);c.stroke();
+        c.beginPath();c.arc(6,-8+i*8,4,Math.PI*.5,Math.PI*1.5);c.stroke();}
+      c.beginPath();c.moveTo(-1,-14);c.lineTo(-1,14);c.moveTo(1,-14);c.lineTo(1,14);c.stroke();
+    }},
+  fancoil:{w:50,h:30,color:'#E18719',dn:'Fancoil',
+    ports:[[-25,0],[25,0]], // IN=left, OUT=right
+    dp:{resistance:10,deltaT:4},
+    draw:(c)=>{
+      c.strokeStyle='#E18719';c.lineWidth=2;
+      c.beginPath();c.moveTo(-18,0);
+      for(let i=0;i<4;i++){c.lineTo(-13+i*8,-7);c.lineTo(-9+i*8,7);}
+      c.lineTo(18,0);c.stroke();
+    }},
+  load:{w:50,h:30,color:'#E18719',dn:'Carga',
+    ports:[[-25,0],[25,0]],
+    dp:{resistance:15,deltaT:4},
+    draw:(c)=>{
+      c.strokeStyle='#E18719';c.lineWidth=2;
+      c.beginPath();c.moveTo(-18,0);
+      for(let i=0;i<3;i++){c.lineTo(-12+i*10,-7);c.lineTo(-6+i*10,7);}
+      c.lineTo(18,0);c.stroke();
+      c.beginPath();c.moveTo(-4,-12);c.lineTo(6,2);c.stroke();
+      c.beginPath();c.moveTo(2,-2);c.lineTo(6,2);c.lineTo(2,1);c.stroke();
+    }},
+  valve:{w:40,h:24,color:'#58a6ff',dn:'Válvula',
+    ports:[[-20,0],[20,0]],
+    dp:{open:true},
+    draw:(c,p)=>{
+      const col=p.open?'#3fb950':'#f85149';c.strokeStyle=col;c.lineWidth=2;
+      c.beginPath();c.moveTo(-14,0);c.lineTo(-5,-7);c.lineTo(-5,7);c.closePath();c.stroke();
+      c.beginPath();c.moveTo(14,0);c.lineTo(5,-7);c.lineTo(5,7);c.closePath();c.stroke();
+    }},
+  tee:{w:24,h:24,color:'#8b949e',dn:'Tê',
+    ports:[[-12,0],[12,0],[0,12]], // left, right, bottom
+    dp:{},
+    draw:(c)=>{
+      c.strokeStyle='#8b949e';c.lineWidth=3;
+      c.beginPath();c.moveTo(-10,0);c.lineTo(10,0);c.stroke();
+      c.beginPath();c.moveTo(0,0);c.lineTo(0,10);c.stroke();
+      c.fillStyle='#8b949e';c.beginPath();c.arc(0,0,2.5,0,Math.PI*2);c.fill();
+    }},
+  cross:{w:24,h:24,color:'#8b949e',dn:'Cruzeta',
+    ports:[[-12,0],[12,0],[0,-12],[0,12]], // left,right,top,bottom
+    dp:{},
+    draw:(c)=>{
+      c.strokeStyle='#8b949e';c.lineWidth=3;
+      c.beginPath();c.moveTo(-10,0);c.lineTo(10,0);c.stroke();
+      c.beginPath();c.moveTo(0,-10);c.lineTo(0,10);c.stroke();
+      c.fillStyle='#8b949e';c.beginPath();c.arc(0,0,2.5,0,Math.PI*2);c.fill();
+    }},
+  elbow:{w:20,h:20,color:'#8b949e',dn:'Cotovelo',
+    ports:[[-10,0],[0,10]], // left, bottom
+    dp:{},
+    draw:(c)=>{
+      c.strokeStyle='#8b949e';c.lineWidth=3;
+      c.beginPath();c.moveTo(-8,0);c.lineTo(0,0);c.lineTo(0,8);c.stroke();
+      c.fillStyle='#8b949e';c.beginPath();c.arc(0,0,2.5,0,Math.PI*2);c.fill();
+    }},
+};
+
+let comps=[],wires=[],nxId=1,mode='select',sel=null;
+let dragC=null,dOx=0,dOy=0,panX=0,panY=0,zoom=1,isPan=false,pSx=0,pSy=0;
+let ctxT=null,gridSnap=true,placingType=null;
+let wireSrc=null,wireSrcP=-1,wireMX=0,wireMY=0,wireDrag=false;
+const cv=document.getElementById('main'),cx=cv.getContext('2d');
+let mSX=0,mSY=0;
+
+function resize(){cv.width=cv.parentElement.clientWidth;cv.height=cv.parentElement.clientHeight}
+window.addEventListener('resize',resize);resize();
+function sn(v){return gridSnap?Math.round(v/S)*S:v}
+function toW(sx,sy){return[(sx-panX)/zoom,(sy-panY)/zoom]}
+function toast(m,ms){const e=document.getElementById('toast');e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms||1500)}
+
+// === ROTATION-AWARE PORT POSITIONS ===
+function getPortsWorld(c){
+  const cfg=TC[c.type],rad=(c.rot||0)*Math.PI/180;
+  return cfg.ports.map(([lx,ly],i)=>({
+    wx:c.x+lx*Math.cos(rad)-ly*Math.sin(rad),
+    wy:c.y+lx*Math.sin(rad)+ly*Math.cos(rad),
+    idx:i
+  }));
+}
+function portWorld(c,idx){return getPortsWorld(c)[idx]}
+function portUsed(cid,pi){return wires.some(w=>(w.fa===cid&&w.fp===pi)||(w.ta===cid&&w.tp===pi))}
+
+// Find nearest FREE port to world coords
+function nearFreePort(c,wx,wy){
+  const pw=getPortsWorld(c);let best=Infinity,bi=-1;
+  // Prefer free ports
+  for(let i=0;i<pw.length;i++){if(portUsed(c.id,i))continue;
+    const d=Math.hypot(pw[i].wx-wx,pw[i].wy-wy);if(d<best){best=d;bi=i}}
+  if(bi>=0)return bi;
+  // All used — pick nearest
+  best=Infinity;
+  for(let i=0;i<pw.length;i++){const d=Math.hypot(pw[i].wx-wx,pw[i].wy-wy);if(d<best){best=d;bi=i}}
+  return bi;
+}
+
+// Palette
+document.querySelectorAll('.ci').forEach(el=>{
+  el.addEventListener('click',()=>{
+    document.querySelectorAll('.ci').forEach(e=>e.classList.remove('sel'));
+    if(placingType===el.dataset.type){placingType=null;cv.style.cursor='default';toast('Cancelado');return}
+    placingType=el.dataset.type;el.classList.add('sel');cv.style.cursor='copy';
+    toast('Clique no canvas para colocar');
+  });
+});
+
+function addC(type,x,y,name,props,rot){
+  const c={id:nxId++,type,x:sn(x),y:sn(y),rot:rot||0,name:name||(TC[type].dn+' '+nxId),props:props?{...props}:{...TC[type].dp}};
+  comps.push(c);upS();return c}
+function setMode(m){mode=m;sel=null;wireDrag=false;wireSrc=null;placingType=null;
+  document.querySelectorAll('.ci').forEach(e=>e.classList.remove('sel'));
+  ['mSel','mWire','mDel'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById({select:'mSel',wire:'mWire',delete:'mDel'}[m]).classList.add('active');
+  cv.style.cursor='default';upP()}
+function rotSel(){if(!sel)return;sel.rot=((sel.rot||0)+90)%360;toast(sel.rot+'°');upP()}
+
+// === ORTHOGONAL ROUTING: port-to-port exact ===
+function route(ax,ay,bx,by){
+  const pts=[[ax,ay]];
+  const dx=bx-ax,dy=by-ay;
+  if(Math.abs(dx)<1&&Math.abs(dy)<1){pts.push([bx,by]);return pts}
+  // Try L-shape first
+  if(Math.abs(dx)>1&&Math.abs(dy)>1){
+    // Two options: horizontal-first or vertical-first
+    // Pick the one that looks cleaner
+    pts.push([bx,ay]);pts.push([bx,by]);
+  } else if(Math.abs(dx)<=1){
+    pts.push([ax,by]);
+  } else {
+    pts.push([bx,ay]);pts.push([bx,by]);
+  }
+  return pts;
+}
+
+// MOUSE
+cv.addEventListener('mousedown',e=>{
+  const r=cv.getBoundingClientRect();const[wx,wy]=toW(e.clientX-r.left,e.clientY-r.top);
+  document.getElementById('ctxM').style.display='none';
+  const hit=hitC(wx,wy);
+  if(e.button===2){if(hit){ctxT=hit;const m=document.getElementById('ctxM');m.style.display='block';m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'}return}
+  if(placingType){addC(placingType,sn(wx),sn(wy));toast(TC[placingType].dn+' ✓');return}
+  if(mode==='select'){
+    if(hit){sel=hit;dragC=hit;dOx=wx-hit.x;dOy=wy-hit.y;upP()}
+    else{sel=null;dragC=null;isPan=true;pSx=e.clientX-panX;pSy=e.clientY-panY;cv.style.cursor='grabbing';upP()}}
+  else if(mode==='wire'){
+    if(hit){const pi=nearFreePort(hit,wx,wy);
+      wireDrag=true;wireSrc=hit;wireSrcP=pi;wireMX=wx;wireMY=wy;
+      const pw=getPortsWorld(hit);
+      toast(hit.name+' porta '+(pi+1)+'/'+pw.length)}}
+  else if(mode==='delete'){
+    const wh=hitW(wx,wy);if(wh){wires=wires.filter(w=>w.id!==wh.id);toast('Tubo ✗')}
+    else if(hit){wires=wires.filter(w=>w.fa!==hit.id&&w.ta!==hit.id);comps=comps.filter(c=>c.id!==hit.id);if(sel===hit)sel=null;toast(hit.name+' ✗')}
+    upS()}
+});
+
+cv.addEventListener('mousemove',e=>{
+  const r=cv.getBoundingClientRect();mSX=e.clientX-r.left;mSY=e.clientY-r.top;
+  const[wx,wy]=toW(mSX,mSY);
+  if(isPan){panX=e.clientX-pSx;panY=e.clientY-pSy;return}
+  if(dragC){dragC.x=sn(wx-dOx);dragC.y=sn(wy-dOy);return}
+  if(wireDrag){wireMX=wx;wireMY=wy;cv.style.cursor='crosshair';return}
+  if(placingType){cv.style.cursor='copy';return}
+  const hit=hitC(wx,wy);
+  if(mode==='select')cv.style.cursor=hit?'pointer':'grab';
+  else if(mode==='wire')cv.style.cursor=hit?'crosshair':'default';
+  else cv.style.cursor=(hit||hitW(wx,wy))?'not-allowed':'default';
+});
+
+cv.addEventListener('mouseup',e=>{
+  const r=cv.getBoundingClientRect();const[wx,wy]=toW(e.clientX-r.left,e.clientY-r.top);
+  if(wireDrag&&wireSrc){
+    const hit=hitC(wx,wy);
+    if(hit&&hit.id!==wireSrc.id){
+      const pi2=nearFreePort(hit,wx,wy);
+      const dup=wires.some(w=>(w.fa===wireSrc.id&&w.fp===wireSrcP&&w.ta===hit.id&&w.tp===pi2));
+      if(!dup){
+        wires.push({id:nxId++,fa:wireSrc.id,fp:wireSrcP,ta:hit.id,tp:pi2,flow:0});
+        toast(wireSrc.name+' → '+hit.name);upS()}}
+    wireDrag=false;wireSrc=null}
+  dragC=null;isPan=false;
+  if(!placingType)cv.style.cursor=mode==='select'?'grab':'default';
+});
+
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;
+  const d=e.deltaY>0?.9:1.1;const oz=zoom;zoom=Math.max(.1,Math.min(8,zoom*d));panX=mx-(mx-panX)*(zoom/oz);panY=my-(my-panY)*(zoom/oz)},{passive:false});
+cv.addEventListener('dblclick',e=>{const r=cv.getBoundingClientRect();const[wx,wy]=toW(e.clientX-r.left,e.clientY-r.top);const hit=hitC(wx,wy);if(hit){const n=prompt('Nome:',hit.name);if(n)hit.name=n}});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='Escape'){placingType=null;wireDrag=false;wireSrc=null;sel=null;document.querySelectorAll('.ci').forEach(el=>el.classList.remove('sel'));cv.style.cursor='default';upP()}
+  else if(e.key==='r'||e.key==='R')rotSel();
+  else if(e.key==='Delete'||e.key==='Backspace'){if(sel){wires=wires.filter(w=>w.fa!==sel.id&&w.ta!==sel.id);comps=comps.filter(c=>c.id!==sel.id);sel=null;upS();upP()}}
+  else if(e.key===' '){e.preventDefault();simulate()}
+  else if(e.key==='1')setMode('select');else if(e.key==='2')setMode('wire');else if(e.key==='3')setMode('delete');
+  else if(e.key==='d'||e.key==='D'){if(sel)addC(sel.type,sel.x+S*3,sel.y,sel.name+' cp',{...sel.props},sel.rot)}
+  else if(e.key==='f'||e.key==='F')fitV();
+  else if(e.key==='g'||e.key==='G'){gridSnap=!gridSnap;toast('Grid: '+(gridSnap?'ON':'OFF'))}
+});
+
+function fitV(){if(!comps.length)return;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  comps.forEach(c=>{const cfg=TC[c.type];x0=Math.min(x0,c.x-cfg.w);y0=Math.min(y0,c.y-cfg.h);x1=Math.max(x1,c.x+cfg.w);y1=Math.max(y1,c.y+cfg.h)});
+  zoom=Math.min(cv.width/(x1-x0+120),cv.height/(y1-y0+120),3);panX=cv.width/2-(x0+x1)/2*zoom;panY=cv.height/2-(y0+y1)/2*zoom}
+
+function hitC(wx,wy){for(let i=comps.length-1;i>=0;i--){const c=comps[i],cfg=TC[c.type];
+  const rad=-(c.rot||0)*Math.PI/180,dx=wx-c.x,dy=wy-c.y;
+  const lx=dx*Math.cos(rad)-dy*Math.sin(rad),ly=dx*Math.sin(rad)+dy*Math.cos(rad);
+  if(Math.abs(lx)<=cfg.w/2+8&&Math.abs(ly)<=cfg.h/2+8)return c}return null}
+
+function hitW(wx,wy){for(const w of wires){
+  const a=comps.find(c=>c.id===w.fa),b=comps.find(c=>c.id===w.ta);if(!a||!b)continue;
+  const pa=portWorld(a,w.fp),pb=portWorld(b,w.tp);
+  const segs=route(pa.wx,pa.wy,pb.wx,pb.wy);
+  for(let i=1;i<segs.length;i++){const dx=segs[i][0]-segs[i-1][0],dy=segs[i][1]-segs[i-1][1],len=Math.hypot(dx,dy);if(len<1)continue;
+    const t=Math.max(0,Math.min(1,((wx-segs[i-1][0])*dx+(wy-segs[i-1][1])*dy)/(len*len)));
+    if(Math.hypot(wx-(segs[i-1][0]+t*dx),wy-(segs[i-1][1]+t*dy))<8)return w}}return null}
+
+function ctxA(a){document.getElementById('ctxM').style.display='none';if(!ctxT)return;
+  if(a==='ren'){const n=prompt('Nome:',ctxT.name);if(n)ctxT.name=n}
+  else if(a==='dup')addC(ctxT.type,ctxT.x+S*3,ctxT.y,ctxT.name+' cp',{...ctxT.props},ctxT.rot);
+  else if(a==='rot'){ctxT.rot=((ctxT.rot||0)+90)%360}
+  else if(a==='tog'&&ctxT.props.open!==undefined){ctxT.props.open=!ctxT.props.open;upP()}
+  else if(a==='del'){wires=wires.filter(w=>w.fa!==ctxT.id&&w.ta!==ctxT.id);comps=comps.filter(c=>c.id!==ctxT.id);if(sel===ctxT)sel=null;upS()}}
+
+function upP(){const el=document.getElementById('props');
+  if(!sel){el.innerHTML='<span style="color:#6e7681">Selecione um componente</span>';return}
+  const c=sel,cfg=TC[c.type];
+  let h='<div class="prop"><label>Nome</label><input value="'+c.name+'" onchange="sel.name=this.value"></div>';
+  h+='<div class="prop"><label>Rotação</label><select onchange="sel.rot=+this.value">';
+  [0,90,180,270].forEach(d=>h+='<option value="'+d+'"'+(c.rot===d?' selected':'')+'>'+d+'°</option>');h+='</select></div>';
+  h+='<div class="prop"><label>Portas</label><input value="'+cfg.ports.length+'" disabled></div>';
+  if(c.type==='pump')h+='<div class="prop"><label>Vazão (m³/h)</label><input type="number" value="'+(c.props.flow||25)+'" onchange="sel.props.flow=+this.value"></div>';
+  else if(c.type==='chiller')h+='<div class="prop"><label>Cap (TR)</label><input type="number" value="'+(c.props.capacity||200)+'" onchange="sel.props.capacity=+this.value"></div>';
+  else if(c.type==='fancoil'||c.type==='load'){
+    h+='<div class="prop"><label>Resistência</label><input type="number" value="'+(c.props.resistance||10)+'" onchange="sel.props.resistance=+this.value"></div>';
+    h+='<div class="prop"><label>ΔT (°C)</label><input type="number" value="'+(c.props.deltaT||4)+'" step=".5" onchange="sel.props.deltaT=+this.value"></div>'}
+  else if(c.type==='valve')h+='<div class="prop"><label>Estado</label><select onchange="sel.props.open=this.value===\'true\';upP()"><option value="true"'+(c.props.open?' selected':'')+'>Aberta</option><option value="false"'+(!c.props.open?' selected':'')+'>Fechada</option></select></div>';
+  el.innerHTML=h}
+
+// === SIMULATION: directed flow from pump OUT port ===
+function simulate(){
+  const closedIds=new Set(comps.filter(c=>c.type==='valve'&&!c.props.open).map(c=>c.id));
+  // Build adjacency: compId+portIdx → [{wireId, otherCompId, otherPortIdx}]
+  const adj={};
+  comps.forEach(c=>{const cfg=TC[c.type];cfg.ports.forEach((_,i)=>{adj[c.id+'_'+i]=[]})});
+  wires.forEach(w=>{w.flow=0;
+    if(closedIds.has(w.fa)||closedIds.has(w.ta))return;
+    adj[w.fa+'_'+w.fp].push({wid:w.id,cid:w.ta,pi:w.tp,fwd:true});
+    adj[w.ta+'_'+w.tp].push({wid:w.id,cid:w.fa,pi:w.fp,fwd:false})});
+  const pumps=comps.filter(c=>c.type==='pump');
+  const loads=comps.filter(c=>c.type==='fancoil'||c.type==='load');
+  function getR(id){const c=comps.find(x=>x.id===id);if(!c)return 1;
+    if(c.type==='fancoil'||c.type==='load')return c.props.resistance||10;return 0.5}
+  const reached=new Set();
+  pumps.forEach(pump=>{
+    const pFlow=pump.props.flow||25;
+    // Start from pump's OUT port (port 1)
+    const startKey=pump.id+'_1';
+    const visited=new Set([pump.id]);
+    const queue=[{key:startKey,flow:pFlow}];
+    while(queue.length){
+      const{key,flow}=queue.shift();
+      const cid=parseInt(key.split('_')[0]);
+      reached.add(cid);
+      const edges=(adj[key]||[]).filter(e=>!visited.has(e.cid));
+      if(!edges.length){
+        // Try crossing through component: if we arrived at port X, exit from other ports
+        const comp=comps.find(c2=>c2.id===cid);
+        if(comp&&comp.id!==pump.id){
+          const cfg=TC[comp.type];
+          const arrivedPort=parseInt(key.split('_')[1]);
+          const otherPorts=cfg.ports.map((_,i)=>i).filter(i=>i!==arrivedPort);
+          otherPorts.forEach(op=>{
+            const nk=cid+'_'+op;
+            const ne=(adj[nk]||[]).filter(e=>!visited.has(e.cid));
+            if(ne.length){
+              const conds=ne.map(e=>({e,cond:1/Math.max(getR(e.cid),0.01)}));
+              const tc=conds.reduce((s,x)=>s+x.cond,0);
+              conds.forEach(({e,cond})=>{
+                visited.add(e.cid);
+                const bf=tc>0?flow*(cond/tc):flow/ne.length;
+                const wire=wires.find(w2=>w2.id===e.wid);
+                if(wire){wire.flow+=bf;wire.dir=e.fwd?1:-1}
+                queue.push({key:e.cid+'_'+e.pi,flow:bf})})}})}
+        continue}
+      const conds=edges.map(e=>({e,cond:1/Math.max(getR(e.cid),0.01)}));
+      const tc=conds.reduce((s,x)=>s+x.cond,0);
+      conds.forEach(({e,cond})=>{
+        visited.add(e.cid);
+        const bf=tc>0?flow*(cond/tc):flow/edges.length;
+        const wire=wires.find(w2=>w2.id===e.wid);
+        if(wire){wire.flow+=bf;wire.dir=e.fwd?1:-1}
+        queue.push({key:e.cid+'_'+e.pi,flow:bf})})
+    }});
+  const lr=loads.filter(l=>reached.has(l.id));
+  const tf=pumps.reduce((s,p)=>s+(p.props.flow||25),0);
+  document.getElementById('rI').textContent=tf.toFixed(0)+' m³/h';
+  let dh='';if(!pumps.length)dh+='<div class="sb sbd">⚠️ Sem bomba</div>';
+  const ur=loads.filter(l=>!reached.has(l.id));
+  if(ur.length)dh+='<div class="sb sbd">❌ Sem fluxo: '+ur.map(l=>l.name).join(', ')+'</div>';
+  else if(loads.length)dh+='<div class="sb sok">✅ Todas alimentadas</div>';
+  loads.forEach(l=>{const lw=wires.filter(w=>w.fa===l.id||w.ta===l.id);const lf=lw.reduce((s,w)=>s+Math.abs(w.flow),0);
+    if(lf>0)dh+='<div class="sb sok">'+l.name+': '+lf.toFixed(1)+' m³/h | '+(lf*(l.props.deltaT||4)*1.16).toFixed(0)+'kW</div>'});
+  document.getElementById('rD').innerHTML=dh||'<div class="sb sok">✅ OK</div>';upP()}
+
+function upS(){document.getElementById('rC').textContent=comps.length;document.getElementById('rW').textContent=wires.length}
+function clearAll(){if(!confirm('Limpar?'))return;comps=[];wires=[];sel=null;nxId=1;upS();upP();document.getElementById('rD').innerHTML='<div class="sb swn">Monte o circuito</div>'}
+
+// Example: matches your PDF image layout
+function loadEx(){comps=[];wires=[];sel=null;nxId=1;
+  // Layout like image: Chiller top, Bomba left, Válvula bottom, Fancoil right
+  const ch=addC('chiller',300,80,'Chiller 3',{capacity:200,tempOut:-4},0);
+  const el1=addC('elbow',300,140,'C1',{},0); // top-right corner
+  const fc=addC('fancoil',380,140,'Fancoil 4',{resistance:10,deltaT:4},90); // right side, vertical
+  const el2=addC('elbow',380,220,'C2',{},270); // bottom-right
+  const vl=addC('valve',300,220,'Válvula 5',{open:true},0); // bottom
+  const el3=addC('elbow',220,220,'C3',{},180); // bottom-left
+  const bm=addC('pump',220,140,'Bomba 2',{flow:25},0); // left side
+  const el4=addC('elbow',220,80,'C4',{},90); // top-left
+  // Wire: Chiller OUT(top→rotated) → C4 → Bomba → C3 → Válvula → C2 → Fancoil → C1 → Chiller IN
+  const cn=(a,ap,b,bp)=>wires.push({id:nxId++,fa:a.id,fp:ap,ta:b.id,tp:bp,flow:0,dir:1});
+  cn(ch,1,el1,0);   // Chiller OUT → C1 left
+  cn(el1,1,fc,0);    // C1 bottom → Fancoil IN
+  cn(fc,1,el2,0);    // Fancoil OUT → C2
+  cn(el2,1,vl,1);    // C2 → Válvula OUT(right)
+  cn(vl,0,el3,0);    // Válvula IN(left) → C3
+  cn(el3,1,bm,0);    // C3 → Bomba IN(bottom)
+  cn(bm,1,el4,1);    // Bomba OUT(top) → C4
+  cn(el4,0,ch,0);    // C4 → Chiller IN
+  upS();simulate();setTimeout(fitV,100)}
+
+// === RENDER ===
+function render(){const W=cv.width,H=cv.height;
+  cx.clearRect(0,0,W,H);cx.fillStyle='#0a0e14';cx.fillRect(0,0,W,H);
+  cx.save();cx.translate(panX,panY);cx.scale(zoom,zoom);
+  const t=Date.now()/1000;
+  // Grid
+  if(gridSnap){const[gx0,gy0]=toW(0,0);const[gx1,gy1]=toW(W,H);cx.fillStyle='#151a22';
+    for(let x=Math.floor(gx0/S)*S;x<gx1;x+=S)for(let y=Math.floor(gy0/S)*S;y<gy1;y+=S){cx.beginPath();cx.arc(x,y,.5,0,Math.PI*2);cx.fill()}}
+  // WIRES — pixel-perfect port-to-port
+  wires.forEach(w=>{
+    const a=comps.find(c=>c.id===w.fa),b=comps.find(c=>c.id===w.ta);if(!a||!b)return;
+    const pa=portWorld(a,w.fp),pb=portWorld(b,w.tp);
+    const segs=route(pa.wx,pa.wy,pb.wx,pb.wy);
+    const hf=w.flow>0;
+    // Pipe
+    cx.strokeStyle=hf?'#d29922':'#21262d';cx.lineWidth=hf?3:1.5;cx.lineCap='round';cx.lineJoin='round';
+    cx.beginPath();cx.moveTo(segs[0][0],segs[0][1]);
+    for(let i=1;i<segs.length;i++)cx.lineTo(segs[i][0],segs[i][1]);cx.stroke();
+    // Flow dots — DIRECTED
+    if(hf){
+      let tl=0;for(let i=1;i<segs.length;i++)tl+=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);
+      const nD=Math.max(1,Math.floor(tl/16)),spd=Math.min(w.flow/12,5);
+      const dir=w.dir||1;
+      for(let d=0;d<nD;d++){
+        let pos=dir>0?((d*16+t*spd*20)%tl+tl)%tl:tl-((d*16+t*spd*20)%tl+tl)%tl;
+        if(pos<0)pos+=tl;let rem=pos;
+        for(let i=1;i<segs.length;i++){const sl=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);
+          if(rem<=sl&&sl>0){const f=rem/sl;
+            cx.fillStyle='rgba(63,185,80,.7)';cx.beginPath();
+            cx.arc(segs[i-1][0]+(segs[i][0]-segs[i-1][0])*f,segs[i-1][1]+(segs[i][1]-segs[i-1][1])*f,2.5,0,Math.PI*2);cx.fill();break}rem-=sl}}
+      // Flow label
+      const mi=Math.floor(segs.length/2);
+      const lx=(segs[mi-1][0]+segs[mi][0])/2,ly=(segs[mi-1][1]+segs[mi][1])/2;
+      cx.font='bold 7px Calibri';cx.textAlign='center';cx.fillStyle='#3fb950';
+      cx.fillText(w.flow.toFixed(1)+' m³/h',lx,ly-6);
+    }
+  });
+  // Wire preview
+  if(wireDrag&&wireSrc){
+    const pa=portWorld(wireSrc,wireSrcP);
+    const segs=route(pa.wx,pa.wy,wireMX,wireMY);
+    cx.strokeStyle='#E1871990';cx.lineWidth=2;cx.setLineDash([5,4]);cx.lineCap='round';
+    cx.beginPath();cx.moveTo(segs[0][0],segs[0][1]);
+    for(let i=1;i<segs.length;i++)cx.lineTo(segs[i][0],segs[i][1]);cx.stroke();cx.setLineDash([]);
+    // Source port highlight
+    cx.fillStyle='#E18719';cx.beginPath();cx.arc(pa.wx,pa.wy,5,0,Math.PI*2);cx.fill();
+    // Target highlight
+    const hit=hitC(wireMX,wireMY);
+    if(hit&&hit.id!==wireSrc.id){
+      const tp=nearFreePort(hit,wireMX,wireMY);
+      const pw=portWorld(hit,tp);
+      cx.fillStyle='#3fb950';cx.beginPath();cx.arc(pw.wx,pw.wy,5,0,Math.PI*2);cx.fill()}
+  }
+  // Ghost
+  if(placingType){const[gx,gy]=toW(mSX,mSY);const cfg=TC[placingType];
+    cx.globalAlpha=.3;cx.save();cx.translate(sn(gx),sn(gy));cfg.draw(cx,cfg.dp);cx.restore();cx.globalAlpha=1}
+  // COMPONENTS
+  comps.forEach(c=>{
+    const cfg=TC[c.type],hw=cfg.w/2,hh=cfg.h/2,isSel=sel&&sel.id===c.id;
+    cx.save();cx.translate(c.x,c.y);cx.rotate((c.rot||0)*Math.PI/180);
+    // BG
+    cx.fillStyle='#0a0e14';cx.beginPath();cx.roundRect(-hw-2,-hh-2,cfg.w+4,cfg.h+4,3);cx.fill();
+    if(isSel){cx.strokeStyle='#fff';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.roundRect(-hw-4,-hh-4,cfg.w+8,cfg.h+8,4);cx.stroke();cx.setLineDash([])}
+    // Symbol
+    cfg.draw(cx,c.props||{});
+    // Closed valve X
+    if(c.type==='valve'&&!c.props.open){cx.strokeStyle='#f85149';cx.lineWidth=2;cx.beginPath();cx.moveTo(-6,-6);cx.lineTo(6,6);cx.moveTo(6,-6);cx.lineTo(-6,6);cx.stroke()}
+    // PORTS — exact positions, color-coded
+    const pR=mode==='wire'?5:3;
+    cfg.ports.forEach(([px,py],idx)=>{
+      const used=portUsed(c.id,idx);
+      if(mode==='wire'){
+        cx.fillStyle=used?'#3fb950':'#E18719';
+        cx.beginPath();cx.arc(px,py,pR,0,Math.PI*2);cx.fill();
+        if(!used){cx.strokeStyle='#E1871960';cx.lineWidth=1;cx.beginPath();cx.arc(px,py,pR+3,0,Math.PI*2);cx.stroke()}
+      } else {
+        cx.fillStyle=used?'#3fb95080':'#6e768140';
+        cx.beginPath();cx.arc(px,py,pR,0,Math.PI*2);cx.fill();
+      }
+    });
+    cx.restore();
+    // Name (horizontal)
+    cx.font='bold 7px Calibri,Arial';cx.fillStyle=cfg.color;cx.textAlign='center';cx.textBaseline='top';
+    cx.fillText(c.name,c.x,c.y+hh+5);
+  });
+  // Drag guides
+  if(gridSnap&&dragC){cx.strokeStyle='#4F217030';cx.lineWidth=.5;
+    cx.beginPath();cx.moveTo(dragC.x,-9999);cx.lineTo(dragC.x,9999);cx.stroke();
+    cx.beginPath();cx.moveTo(-9999,dragC.y);cx.lineTo(9999,dragC.y);cx.stroke()}
+  cx.restore();requestAnimationFrame(render)}
+render();
+toast('Paleta → Canvas | 2=Tubo | R=Rotacionar | Espaço=Simular',3000);
+</script>
+</body>
+</html>
