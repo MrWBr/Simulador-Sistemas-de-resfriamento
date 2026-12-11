@@ -184,7 +184,9 @@ function linkParams(L,fl){
     if(!p.on||s===0){// bomba parada: rotor livre deixa passar no sentido direto com perda alta; ou bloqueia
       if(p.offMode==='block')return{G:0,Rf:1e7,Rr:1e7};
       return{G:0,Rf:Math.max(k,H0/(p.Qr*p.Qr)),Rr:1e7}}
-    return{G:s*s*H0,Rf:Math.max(k,1e-6),Rr:1e7};// Rr = retenção
+    // fim de curva: depois da vazão máxima a altura despenca (a parábola sozinha deixaria a bomba ir muito além do real)
+    const Qe=(p.Qmax>0?p.Qmax:1.3*p.Qr),ke=H0/Math.pow(0.25*Qe,2);
+    return{G:s*s*H0,Rf:Math.max(k,1e-6),Rr:1e7,qe:s*Qe,ke};// Rr = retenção
   }
   if(c.type==='valve'){const kv=valveKv(p);const R=100*sg/(kv*kv);return{G:0,Rf:R,Rr:R}}
   // ΔP de catálogo é dado com água: em regime turbulento ΔP ∝ ρ na mesma vazão (efeito da viscosidade do glicol não incluído)
@@ -228,7 +230,11 @@ function solveNetwork(comps,wires,fl){
   const M=free.length;
   // vazão de cada ligação em função da diferença de pressão; nos tubos o fator de atrito
   // é recalculado de forma consistente (ponto fixo q -> R(q) -> q)
-  const flowOf=(l,P,x)=>{let R=x>=0?P.Rf:P.Rr,q=gq(x,R);
+  const flowOf=(l,P,x)=>{
+    if(P.qe&&x>P.Rf*P.qe*P.qe){// bomba além do fim de curva: x = k·q² + ke·(q−qe)²
+      const a=P.Rf+P.ke,b=-2*P.ke*P.qe,c=P.ke*P.qe*P.qe-x,q=(-b+Math.sqrt(b*b-4*a*c))/(2*a);
+      return[q,1/(2*a*q+b)]}
+    let R=x>=0?P.Rf:P.Rr,q=gq(x,R);
     if(l.kind==='pipe'){for(let k=0;k<6;k++){const Rn=pipeR(l.w,q,fl);if(Math.abs(Rn-R)<1e-6*R)break;R=Rn;q=gq(x,R)}}
     return[q,dgq(x,R)]};
   const evalF=(Hv,par,withJ)=>{const F=new Float64Array(M),J=withJ?Array.from({length:M},()=>new Float64Array(M)):null;
@@ -491,6 +497,7 @@ function upP(){const el=document.getElementById('props');
     h+='<div class="prop"><label>Quando parada</label><select onchange="sel.props.offMode=this.value;changed()"><option value="pass"'+(p.offMode!=='block'?' selected':'')+'>Deixa passar (rotor livre, perda alta)</option><option value="block"'+(p.offMode==='block'?' selected':'')+'>Bloqueia (registro fechado)</option></select></div>';
     h+='<div class="row2">'+inp('Vazão nominal (m³/h)','Qr',p.Qr,'1',P)+inp('Altura nominal (mca)','Hr',p.Hr,'0.5',P)+'</div>';
     h+='<div class="row2">'+inp('Shutoff Q=0 (mca)','H0',p.H0,'0.5',P)+inp('Rotação (%)','speed',p.speed,'1',P)+'</div>';
+    h+=inp('Vazão máx. fim de curva (m³/h) · 0 = 1,3×nominal','Qmax',p.Qmax||0,'1',P);
     if(r.q!==undefined)h+='<div class="res">Ponto de operação: <b>'+fmt(r.q)+' m³/h</b> @ <b>'+fmt(r.head/kPa1m(),1)+' mca</b> ('+fmt(r.head,0)+' kPa)<br>'+fmt(100*r.q/p.Qr,0)+'% da vazão nominal</div>';
     h+='<canvas id="pc" width="270" height="150" style="width:100%;background:#0a0e14;border-radius:3px;margin-top:4px"></canvas>';
   } else if(c.type==='tank'){h+=inp('Pressão estática no ponto (kPa)','p',p.p,'5',P);
@@ -530,7 +537,8 @@ function drawPumpCurve(c){const can=document.getElementById('pc');if(!can)return
   g.clearRect(0,0,W,H);g.strokeStyle='#30363d';g.lineWidth=1;g.beginPath();g.moveTo(30,5);g.lineTo(30,H-20);g.lineTo(W-5,H-20);g.stroke();
   g.fillStyle='#6e7681';g.font='9px Calibri';g.textAlign='right';g.fillText(fmt(hMax,0)+' mca',28,12);g.textAlign='center';g.fillText(fmt(qMax,0)+' m³/h',W-20,H-6);g.fillText('Q',W/2,H-6);
   // curva 100%
-  const curve=(sp,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash||[]);g.beginPath();let f=1;for(let q=0;q<=qMax;q+=qMax/60){const h=sp*sp*H0-k*q*q;if(h<0)break;f?g.moveTo(X(q),Y(h)):g.lineTo(X(q),Y(h));f=0}g.stroke();g.setLineDash([])};
+  const Qe=p.Qmax>0?p.Qmax:1.3*p.Qr,ke=H0/Math.pow(0.25*Qe,2);
+  const curve=(sp,col,dash)=>{g.strokeStyle=col;g.setLineDash(dash||[]);g.beginPath();let f=1;for(let q=0;q<=qMax;q+=qMax/60){const h=sp*sp*H0-k*q*q-(q>sp*Qe?ke*(q-sp*Qe)**2:0);if(h<0)break;f?g.moveTo(X(q),Y(h)):g.lineTo(X(q),Y(h));f=0}g.stroke();g.setLineDash([])};
   curve(1,'#a371f750',[3,3]);if(s>0&&s!==1)curve(s,'#a371f7');else if(s===1)curve(1,'#a371f7');
   g.fillStyle='#a371f7';g.beginPath();g.arc(X(p.Qr),Y(p.Hr),2.5,0,7);g.fill();
   if(r.q>0.01){const hm=r.head/kPa1m();// curva do sistema aproximada (sem altura estática)
@@ -706,7 +714,6 @@ function render(){const d=DPR(),W=cv.width/d,H=cv.height/d;
   if(placingType){const[gx,gy]=toW(mSX,mSY);const cfg=TC[placingType];cx.globalAlpha=.35;cx.save();cx.translate(sn(gx),sn(gy));cfg.draw(cx,cfg.dp);cx.restore();cx.globalAlpha=1}
   comps.forEach(c=>{const cfg=TC[c.type],hw=cfg.w/2,hh=cfg.h/2,isSel=sel&&sel.id===c.id,r=R.comp[c.id];
     cx.save();cx.translate(c.x,c.y);cx.rotate((c.rot||0)*Math.PI/180);
-    if(!FITTING.has(c.type)){cx.fillStyle='#0a0e14';cx.beginPath();cx.roundRect(-hw-2,-hh-2,cfg.w+4,cfg.h+4,3);cx.fill()}
     // alarme do chiller
     if(c.type==='chiller'&&c.props.on&&r&&Math.abs(r.q)<c.props.qMin){cx.strokeStyle='rgba(248,81,73,'+(0.5+0.5*Math.sin(t*5))+')';cx.lineWidth=2;cx.beginPath();cx.roundRect(-hw-4,-hh-4,cfg.w+8,cfg.h+8,4);cx.stroke()}
     if(isSel){cx.strokeStyle='#fff';cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.roundRect(-hw-5,-hh-5,cfg.w+10,cfg.h+10,4);cx.stroke();cx.setLineDash([])}
