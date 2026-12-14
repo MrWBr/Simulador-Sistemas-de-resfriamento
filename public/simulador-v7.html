@@ -129,6 +129,13 @@ table.t th{color:#8b949e;font-weight:normal;font-size:10px}
 <div class="zoomb"><button onclick="zoomBy(1.2)">+</button><button onclick="zoomBy(1/1.2)">−</button><button onclick="fitV()">⤢</button></div></div>
 <div class="rp" id="rp">
 <h2>Propriedades</h2><div id="props"><span style="color:#6e7681">Selecione um componente ou tubo</span></div>
+<h2>Perdas nos tubos</h2>
+<div class="prop"><label><input type="checkbox" id="cfgAK" style="width:auto;margin-right:5px" onchange="CFG.autoK=this.checked;changed()">Somar perdas de curvas e tês pelo desenho</label></div>
+<div class="row2"><div class="prop"><label>K por curva 90°</label><input id="cfgKC" type="number" step="0.05" value="0.5" onchange="CFG.kCurva=+this.value;changed()"></div>
+<div class="prop"><label>K por tê (derivação)</label><input id="cfgKT" type="number" step="0.1" value="1" onchange="CFG.kTe=+this.value;changed()"></div></div>
+<div class="row2"><div class="prop"><label>Rugosidade de todos os tubos</label><select id="cfgE" onchange="CFG.eps=+this.value;changed()"><option value="0">Usar a de cada tubo</option><option value="0.045">Aço novo (0,045 mm)</option><option value="0.15">Aço usado (0,15 mm)</option><option value="0.5">Aço incrustado (0,5 mm)</option></select></div>
+<div class="prop"><label>Escala (m por quadrado do grid)</label><input id="cfgS" type="number" step="0.1" value="0" title="0 = usa o comprimento digitado em cada tubo" onchange="CFG.escala=Math.max(0,+this.value);changed()"></div></div>
+<div class="help" style="font-size:10px">Curva soldada de raio longo ≈ 0,3–0,5; raio curto/rosqueada ≈ 0,75–1,5. Tê na derivação ≈ 1,0; na passagem ≈ 0,3. Escala 0 = comprimento digitado em cada tubo.</div>
 <h2>Limites</h2>
 <div class="row2"><div class="prop"><label>Velocidade máx. nos tubos (m/s)</label><input id="cfgV" type="number" step="0.1" value="3" onchange="CFG.vMax=Math.max(0.3,+this.value);changed()"></div>
 <div class="prop"><label>Pressão atmosférica (kPa)</label><input id="cfgP" type="number" step="1" value="91" onchange="CFG.patm=+this.value;changed()"></div></div>
@@ -204,8 +211,9 @@ function frictionF(Re,relRough){
 function pipeLoss(w,q,fl){
   const n=Math.max(1,w.n||1),D=w.di/1000,A=Math.PI*D*D/4;
   const v=Math.abs(q)/n/3600/A,Re=v*D/fl.nu;
-  const f=frictionF(Re,(w.eps||0.045)/w.di);
-  const dp=(f*w.L/D+(w.K||0))*fl.rho*v*v/2/1000;
+  const eps=(typeof CFG!=='undefined'&&CFG.eps>0)?CFG.eps:(w.eps||0.045);
+  const f=frictionF(Re,eps/w.di);
+  const dp=(f*(w._L||w.L)/D+(w.K||0)+(w._ka||0))*fl.rho*v*v/2/1000;
   return {v,Re,f,dp};
 }
 function pipeR(w,q,fl){
@@ -223,13 +231,13 @@ function linkParams(L,fl){
   if(L.kind==='pipe')return{G:0,Rf:pipeR(L.w,L.q,fl),Rr:pipeR(L.w,L.q,fl)};
   if(c.type==='pump'){
     const Hr=p.Hr*fl.rho*G/1000,H0=Math.max(p.H0,p.Hr*1.01)*fl.rho*G/1000;
-    const k=(H0-Hr)/(p.Qr*p.Qr),s=p.on?Math.max(0,p.speed)/100:0;
+    const k=(H0-Hr)/(p.Qr*p.Qr),s=p.on?Math.max(0,p.speed)/100:0,rf=sg*(p.fdp>0?p.fdp:0)/(p.Qr*p.Qr);// filtro Y na sucção
     if(!p.on||s===0){// bomba parada: rotor livre deixa passar no sentido direto com perda alta; ou bloqueia
       if(p.offMode==='block')return{G:0,Rf:1e7,Rr:1e7};
-      return{G:0,Rf:Math.max(k,H0/(p.Qr*p.Qr)),Rr:1e7}}
+      return{G:0,Rf:Math.max(k,H0/(p.Qr*p.Qr))+rf,Rr:1e7}}
     // fim de curva: depois da vazão máxima a altura despenca (a parábola sozinha deixaria a bomba ir muito além do real)
     const Qe=(p.Qmax>0?p.Qmax:1.3*p.Qr),ke=H0/Math.pow(0.25*Qe,2);
-    return{G:s*s*H0,Rf:Math.max(k,1e-6),Rr:1e7,qe:s*Qe,ke};// Rr = retenção
+    return{G:s*s*H0,Rf:Math.max(k,1e-6)+rf,Rr:1e7,qe:s*Qe,ke};// Rr = retenção
   }
   if(c.type==='valve'){const kv=valveKv(p);const R=100*sg/(kv*kv);return{G:0,Rf:R,Rr:R}}
   if(c.type==='vauto'){const kv=p.kvs;const R=100*sg/(kv*kv);return{G:0,Rf:R,Rr:R}}
@@ -319,7 +327,7 @@ function gauss(A,b){const n=b.length;const M=A.map((r,i)=>{const x=Array.from(r)
 const S=20;
 const TC={
   pump:{w:40,h:40,color:'#a371f7',dn:'Bomba',ports:[[0,20],[0,-20]],
-    dp:{Qr:110,Hr:30,H0:36,speed:100,on:true},
+    dp:{Qr:110,Hr:30,H0:36,speed:100,on:true,fdp:5},
     draw:(c,p)=>{c.strokeStyle=p.on===false?'#6e7681':'#a371f7';c.lineWidth=2;c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.stroke();
       c.fillStyle=c.strokeStyle;c.beginPath();c.moveTo(-5,4);c.lineTo(0,-7);c.lineTo(5,4);c.closePath();c.fill()}},
   tank:{w:30,h:36,color:'#8b949e',dn:'Tanque',ports:[[0,-18]],dp:{p:150},
@@ -386,7 +394,7 @@ let wireSrc=null,wireSrcP=-1,wireMX=0,wireMY=0,wireDrag=false,wirePts=[],dragPt=
 function nextPt(wx,wy){const pa=portWorld(wireSrc,wireSrcP),last=wirePts.length?wirePts[wirePts.length-1]:[pa.wx,pa.wy];
   const x=sn(wx),y=sn(wy);return Math.abs(x-last[0])>=Math.abs(y-last[1])?[x,last[1]]:[last[0],y]}
 let SOL=null,R={comp:{},wire:{}},BASE=null;
-let CFG={vMax:3.0,patm:91};// velocidade máx. de projeto (m/s); pressão atmosférica local (kPa, Curitiba ~900 m)
+let CFG={vMax:3.0,patm:91,autoK:false,kCurva:0.5,kTe:1.0,eps:0,escala:0};// escala: metros por quadrado do grid (0 = comprimento manual)// velocidade máx. de projeto (m/s); pressão atmosférica local (kPa, Curitiba ~900 m)
 const pipeCap=w=>CFG.vMax*Math.PI*Math.pow(w.di/1000,2)/4*3600*Math.max(1,w.n||1);// vazão máx. recomendada (m³/h)
 const cv=document.getElementById('main'),cx=cv.getContext('2d');
 let mSX=0,mSY=0;
@@ -548,7 +556,8 @@ function upP(target){const el=target||document.getElementById('props');if(!targe
     PIPES.forEach(([n,d])=>h+='<option'+(w.dn===n?' selected':'')+'>'+n+'</option>');
     h+='<option value="custom"'+(PIPES.some(p=>p[0]===w.dn)?'':' selected')+'>Outro (digitar Ø interno)</option></select></div>';
     h+='<div class="row2">'+inp('Ø interno (mm)','di',w.di,'0.1','selW')+inp('Comprimento (m)','L',w.L,'1','selW')+'</div>';
-    h+='<div class="row2">'+inp('ΣK localizadas','K',w.K,'0.1','selW')+inp('Rugosidade (mm)','eps',w.eps,'0.005','selW')+'</div>';
+    h+='<div class="row2">'+inp('ΣK localizadas (válvulas, extras)','K',w.K,'0.1','selW')+inp('Rugosidade (mm)','eps',w.eps,'0.005','selW')+'</div>';
+    h+='<div class="res">Pelo desenho: '+fmt(w._nc||0,1)+' curva(s) e '+fmt(w._nt||0,1)+' tê(s)'+(CFG.autoK?' → K automático <b>'+fmt(w._ka||0,2)+'</b>':' (soma automática desligada)')+(CFG.escala>0?'<br>Comprimento pela escala: <b>'+fmt(w._L,1)+' m</b>':'')+(CFG.eps>0?'<br>Rugosidade global: '+CFG.eps+' mm':'')+'</div>';
     h+='<div class="prop"><label>Tubos iguais em PARALELO neste trecho</label><input type="number" min="1" step="1" value="'+(w.n||1)+'" onchange="selW.n=Math.max(1,Math.round(+this.value));changed()"></div>';
     h+='<div class="help" style="font-size:10px">ΣK típico: cotovelo 90° ≈ 0,3–0,9 · tê passagem ≈ 0,3 · tê derivação ≈ 1,0 · registro gaveta aberto ≈ 0,2 · entrada/saída de tanque ≈ 0,5/1,0</div>';
     if(r.q!==undefined){const u=r.use||0,cl=u>1?'#f85149':u>0.83?'#d29922':'#3fb950';
@@ -571,8 +580,9 @@ function upP(target){const el=target||document.getElementById('props');if(!targe
     h+='<div class="row2">'+inp('Shutoff Q=0 (mca)','H0',p.H0,'0.5',P)+inp('Rotação (%)','speed',p.speed,'1',P)+'</div>';
     h+=inp('Vazão máx. fim de curva (m³/h) · 0 = 1,3×nominal','Qmax',p.Qmax||0,'1',P);
     h+=inp('NPSH requerido na vazão nominal (m) · catálogo','NPSHr',p.NPSHr||3,'0.1',P);
+    h+=inp('Filtro Y na sucção: ΔP limpo na vazão nominal (kPa) · 0 = sem filtro','fdp',p.fdp===undefined?5:p.fdp,'0.5',P);
     if(r.q!==undefined)h+='<div class="res">Ponto de operação: <b>'+fmt(r.q)+' m³/h</b> @ <b>'+fmt(r.head/kPa1m(),1)+' mca</b> ('+fmt(r.head,0)+' kPa)<br>'+fmt(100*r.q/p.Qr,0)+'% da vazão nominal</div>';
-    if(r.npsha!==undefined)h+='<div class="res">Sucção: <b>'+fmt(r.ps,0)+' kPa</b> (manométrica)<br>NPSH disponível: <b>'+fmt(r.npsha,1)+' m</b> · requerido: <b>'+fmt(r.npshr,1)+' m</b><br>Margem: <b style="color:'+(r.margin<0.5?'#f85149':r.margin<1.5?'#d29922':'#3fb950')+'">'+fmt(r.margin,1)+' m</b><div style="font-size:10px;color:#8b949e">Sem desnível: considera a bomba na mesma cota do tanque. Ajuste a pressão do tanque para a pressão estática real da sucção.</div></div>';
+    if(r.npsha!==undefined)h+='<div class="res">Filtro Y: <b>'+fmt(r.dpf,1)+' kPa</b> ('+fmt(r.dpf/98.07,2)+' kgf/cm²)<br>Sucção no rotor: <b>'+fmt(r.ps,0)+' kPa</b> (manométrica)<br>NPSH disponível: <b>'+fmt(r.npsha,1)+' m</b> · requerido: <b>'+fmt(r.npshr,1)+' m</b><br>Margem: <b style="color:'+(r.margin<0.5?'#f85149':r.margin<1.5?'#d29922':'#3fb950')+'">'+fmt(r.margin,1)+' m</b><div style="font-size:10px;color:#8b949e">Sem desnível: considera a bomba na mesma cota do tanque. Ajuste a pressão do tanque para a pressão estática real da sucção.</div></div>';
     else if(SOL&&SOL.noRef)h+='<div class="res" style="color:#8b949e">NPSH: precisa de um tanque de expansão no circuito para ter pressão absoluta.</div>';
     h+='<canvas id="pc" width="270" height="150" style="width:100%;background:#0a0e14;border-radius:3px;margin-top:4px"></canvas>';
   } else if(c.type==='tank'){h+=inp('Pressão estática no ponto (kPa)','p',p.p,'5',P);
@@ -676,11 +686,25 @@ window.addEventListener('resize',()=>setTimeout(drawTrend,50));
 function fmtP(kpa,unit){const u=UNITS[unit]||UNITS.kgf;if(kpa===undefined||isNaN(kpa))return '—';
   if(unit==='mca')return fmt(kpa/(FLUIDS[fluidKey].rho*G/1000),2)+' mca';return fmt(kpa/u[1],unit==='kpa'?1:2)+' '+u[0]}
 
+function syncCfgUI(){const set=(id,v,ch)=>{const e=document.getElementById(id);if(e){if(ch)e.checked=!!v;else e.value=v}};
+  set('cfgV',CFG.vMax);set('cfgP',CFG.patm);set('cfgAK',CFG.autoK,1);set('cfgKC',CFG.kCurva);set('cfgKT',CFG.kTe);set('cfgE',CFG.eps);set('cfgS',CFG.escala)}
+// curvas e tês de cada tubo a partir do desenho; comprimento pela escala (opcional)
+function computeAutoPipe(){const ends={};
+  wires.forEach(w=>{[[w.fa,w.fp],[w.ta,w.tp]].forEach(([c])=>{ends[c]=(ends[c]||0)+1})});
+  wires.forEach(w=>{const A=byId(w.fa),B=byId(w.ta);w._ka=0;w._nc=0;w._nt=0;w._L=0;
+    if(!A||!B||INST.has(A.type)||INST.has(B.type))return;const segs=wireSegs(w);if(!segs)return;
+    let nc=0;for(let i=1;i<segs.length-1;i++){const a=segs[i-1],b=segs[i],c=segs[i+1];const h1=Math.abs(a[1]-b[1])<1,h2=Math.abs(b[1]-c[1])<1;
+      if(Math.hypot(b[0]-a[0],b[1]-a[1])>1&&Math.hypot(c[0]-b[0],c[1]-b[1])>1&&h1!==h2)nc++}
+    [A,B].forEach(X=>{if(X.type==='elbow')nc+=0.5;if(['tee','cross','junc'].includes(X.type)&&(ends[X.id]||0)>=3)w._nt+=0.5});
+    w._nc=nc;if(CFG.autoK)w._ka=nc*CFG.kCurva+w._nt*CFG.kTe;
+    if(CFG.escala>0){let L=0;for(let i=1;i<segs.length;i++)L+=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);w._L=Math.max(0.3,L/S*CFG.escala)}})}
+
 // ---------- simulação ----------
 let simT=null;
 function changed(){upS();save();clearTimeout(simT);simT=setTimeout(simulate,30)}
 function simulate(){
   const fl=FLUIDS[fluidKey];
+  computeAutoPipe();
   SOL=solveNetwork(comps,wires,fl);
   R={comp:{},wire:{},nodeP:{}};
   Object.entries(SOL.portNode).forEach(([k,n])=>R.nodeP[k]=SOL.nodeH[n]);
@@ -690,7 +714,8 @@ function simulate(){
   wires.forEach(w=>{const r=R.wire[w.id];if(r){r.cap=pipeCap(w);r.use=Math.abs(r.q)/r.cap}});
   // bombas: NPSH disponível (sem desnível: bomba na cota de referência do tanque) e estado
   comps.filter(c=>c.type==='pump').forEach(c=>{const r=R.comp[c.id],p=c.props;if(!r)return;
-    const ps=R.nodeP[c.id+':0'],gk=fl.rho*G/1000;r.ps=ps;
+    const gk=fl.rho*G/1000,qf=Math.max(0,r.q),dpf=(fl.rho/1000)*(p.fdp>0?p.fdp:0)*(qf/p.Qr)**2;r.dpf=dpf;if(r.head!==undefined)r.head+=dpf;// altura própria da bomba (o filtro é descontado à parte)
+    const ps=R.nodeP[c.id+':0']!==undefined?R.nodeP[c.id+':0']-dpf:undefined;r.ps=ps;// pressão depois do filtro, na entrada do rotor
     if(!SOL.noRef&&ps!==undefined){r.npsha=(ps+CFG.patm-(fl.pv||1))/gk;
       const f=Math.max(0,r.q)/p.Qr;r.npshr=(p.NPSHr||3)*Math.max(0.6,f*f);r.margin=r.npsha-r.npshr}
     const Qe=p.Qmax>0?p.Qmax:1.3*p.Qr,f=r.q/p.Qr;r.state='ok';
@@ -778,7 +803,7 @@ function upS(){}
 let clrT=0;function clearAll(){if(Date.now()-clrT>2500){clrT=Date.now();toast('Clique em Limpar de novo para apagar tudo',2500);return}comps=[];wires=[];sel=null;selW=null;nxId=1;BASE=null;changed();upP()}
 function save(){try{localStorage.setItem('simhid_v7',JSON.stringify({comps,wires,nxId,fluidKey,cfg:CFG}))}catch(e){}}
 function loadData(d){comps=d.comps||[];wires=(d.wires||[]).map(w=>({...newPipe(),...w}));nxId=d.nxId||1+Math.max(0,...comps.map(c=>c.id),...wires.map(w=>w.id));
-  comps.forEach(c=>c.props={...TC[c.type].dp,...c.props});if(d.cfg)CFG={...CFG,...d.cfg};document.getElementById('cfgV').value=CFG.vMax;document.getElementById('cfgP').value=CFG.patm;HIST=[];fluidKey=d.fluidKey&&FLUIDS[d.fluidKey]?d.fluidKey:'agua';fsel.value=fluidKey;sel=null;selW=null;BASE=null;changed();setTimeout(fitV,50)}
+  comps.forEach(c=>c.props={...TC[c.type].dp,...c.props});if(d.cfg)CFG={...CFG,...d.cfg};syncCfgUI();document.getElementById('cfgV').value=CFG.vMax;document.getElementById('cfgP').value=CFG.patm;HIST=[];fluidKey=d.fluidKey&&FLUIDS[d.fluidKey]?d.fluidKey:'agua';fsel.value=fluidKey;sel=null;selW=null;BASE=null;changed();setTimeout(fitV,50)}
 function exportJ(){const txt=JSON.stringify({comps,wires,nxId,fluidKey,cfg:CFG});
   try{const b=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='circuito-hidraulico.json';a.click()}catch(e){}
   try{navigator.clipboard.writeText(txt).then(()=>toast('Circuito copiado (JSON) — cole num arquivo .json para guardar',3000),()=>toast('Download iniciado'))}catch(e){}}
