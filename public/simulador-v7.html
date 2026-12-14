@@ -129,6 +129,11 @@ table.t th{color:#8b949e;font-weight:normal;font-size:10px}
 <div class="zoomb"><button onclick="zoomBy(1.2)">+</button><button onclick="zoomBy(1/1.2)">−</button><button onclick="fitV()">⤢</button></div></div>
 <div class="rp" id="rp">
 <h2>Propriedades</h2><div id="props"><span style="color:#6e7681">Selecione um componente ou tubo</span></div>
+<h2>Calibração</h2>
+<div class="help" style="font-size:11px">Informe o <b>ΔP medido</b> em cada chiller (painel do chiller) e clique abaixo. O simulador coloca uma perda de calibração no ramal de entrada de cada um e ajusta até o ΔP do evaporador bater com a medição. O tamanho dessa perda mostra quanto falta de perda real naquele caminho.</div>
+<button class="btn bb" style="margin-top:4px" onclick="calibrate()">Calibrar pelos ΔP medidos</button>
+<button class="btn" style="margin-top:4px;background:#30363d" onclick="uncalibrate()">Remover calibração</button>
+<div id="calRes" class="help" style="font-size:11px;margin-top:4px;display:none"></div>
 <h2>Perdas nos tubos</h2>
 <div class="prop"><label><input type="checkbox" id="cfgAK" style="width:auto;margin-right:5px" onchange="CFG.autoK=this.checked;changed()">Somar perdas de curvas e tês pelo desenho</label></div>
 <div class="row2"><div class="prop"><label>K por curva 90°</label><input id="cfgKC" type="number" step="0.05" value="0.5" onchange="CFG.kCurva=+this.value;changed()"></div>
@@ -334,7 +339,7 @@ const TC={
     draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=2;c.beginPath();c.roundRect(-12,-12,24,28,6);c.stroke();
       c.beginPath();c.moveTo(0,-12);c.lineTo(0,-18);c.stroke();c.fillStyle='#58a6ff40';c.fillRect(-10,2,20,12)}},
   chiller:{w:50,h:40,color:'#58a6ff',dn:'Chiller',ports:[[0,20],[0,-20]],
-    dp:{dpN:60,qN:55,qMin:30,cap:400,tSup:-2,dtD:5,on:true},
+    dp:{dpN:60,qN:55,qMin:30,cap:400,tSup:-2,dtD:5,on:true,dpMed:0},
     draw:(c)=>{c.strokeStyle='#58a6ff';c.lineWidth=2;c.beginPath();c.roundRect(-20,-16,40,32,3);c.stroke();
       for(let i=0;i<3;i++){c.beginPath();c.moveTo(-12,-8+i*8);c.lineTo(12,-8+i*8);c.stroke()}}},
   load:{w:50,h:30,color:'#E18719',dn:'Carga',ports:[[-25,0],[25,0]],dp:{dpN:60,qN:50,kw:300},
@@ -592,6 +597,8 @@ function upP(target){const el=target||document.getElementById('props');if(!targe
     h+='<div class="row2">'+inp('ΔP evap. nominal (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'1',P)+'</div>';
     h+='<div class="row2">'+inp('Vazão mínima (m³/h)','qMin',p.qMin,'1',P)+inp('Capacidade (kW)','cap',p.cap,'10',P)+'</div>';
     h+='<div class="row2">'+inp('Setpoint saída (°C)','tSup',p.tSup,'0.5',P)+inp('ΔT de projeto (°C)','dtD',p.dtD,'0.5',P)+'</div>';
+    h+=inp('ΔP medido no evaporador (kgf/cm²) · 0 = não calibrar','dpMed',p.dpMed||0,'0.01',P);
+    if(p.calId&&byId(p.calId))h+='<div class="res">Perda de calibração no ramal: <b>'+fmt(byId(p.calId).props.dpN,1)+' kPa</b> a '+fmt(p.qN,0)+' m³/h ('+fmt(byId(p.calId).props.dpN/98.07,2)+' kgf/cm²)</div>';
     if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> ('+fmt(100*r.q/p.qN,0)+'% do nominal)<br>ΔP evaporador: <b>'+fmt(r.dp,1)+' kPa</b> = <b>'+fmt(r.dp/98.07,2)+' kgf/cm²</b><br>ΔT água: <b>'+fmt(r.dT,1)+' °C</b> · retorno '+fmt(r.tRet,1)+' °C<br>Carga assumida: '+fmt(r.duty,0)+' kW</div>';
   } else if(c.type==='load'||c.type==='fancoil'){
     h+='<div class="row2">'+inp('ΔP nominal (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'0.5',P)+'</div>';
@@ -698,6 +705,34 @@ function computeAutoPipe(){const ends={};
     [A,B].forEach(X=>{if(X.type==='elbow')nc+=0.5;if(['tee','cross','junc'].includes(X.type)&&(ends[X.id]||0)>=3)w._nt+=0.5});
     w._nc=nc;if(CFG.autoK)w._ka=nc*CFG.kCurva+w._nt*CFG.kTe;
     if(CFG.escala>0){let L=0;for(let i=1;i<segs.length;i++)L+=Math.hypot(segs[i][0]-segs[i-1][0],segs[i][1]-segs[i-1][1]);w._L=Math.max(0.3,L/S*CFG.escala)}})}
+
+// ---------- calibração pelos ΔP medidos nos evaporadores ----------
+function calElem(ch){let r=ch.props.calId&&byId(ch.props.calId);if(r)return r;
+  const w=wires.find(w=>(w.ta===ch.id&&w.tp===0)||(w.fa===ch.id&&w.fp===0));
+  const pp=portWorld(ch,0);r=addC('resist',pp.wx,pp.wy+(ch.rot%180?0:30),'Calibração '+ch.name,{dpN:0.01,qN:ch.props.qN,clog:0},0);
+  r.x=Math.round(pp.wx-30);r.y=Math.round(pp.wy+30);
+  if(w){if(w.ta===ch.id&&w.tp===0){w.ta=r.id;w.tp=0}else{w.fa=r.id;w.fp=0}
+    addW(r,1,ch,0,{dn:w.dn,di:w.di,L:0.5,K:0})}
+  ch.props.calId=r.id;return r}
+function calibrate(){const tg=comps.filter(c=>c.type==='chiller'&&c.props.dpMed>0);
+  if(!tg.length){toast('Informe o ΔP medido em pelo menos um chiller',2500);return}
+  tg.forEach(calElem);const fl=FLUIDS[fluidKey];let msg=[];
+  for(let it=0;it<40;it++){simulate();let worst=0;
+    tg.forEach(ch=>{const r=R.comp[ch.id],cal=byId(ch.props.calId);if(!r||!cal)return;
+      const e=Math.abs(r.dp),t=ch.props.dpMed*98.07;if(e<1e-3)return;const err=e/t;worst=Math.max(worst,Math.abs(err-1));
+      const x=cal.props.dpN;let nx=Math.max(0.01,(x+1)*Math.pow(err,1.5)-1);if(nx>5000)nx=5000;cal.props.dpN=nx});
+    if(worst<0.01)break}
+  simulate();
+  tg.forEach(ch=>{const r=R.comp[ch.id],cal=byId(ch.props.calId),e=Math.abs(r.dp)/98.07;
+    const ok=Math.abs(e/ch.props.dpMed-1)<0.03;
+    msg.push(ch.name+': ΔP '+fmt(e,2)+' kgf/cm² · vazão '+fmt(Math.abs(r.q),0)+' m³/h · perda de calibração '+fmt(cal.props.dpN/98.07,2)+' kgf/cm² a '+fmt(ch.props.qN,0)+' m³/h'+(ok?'':(e<ch.props.dpMed?' (não chega: falta vazão mesmo sem perda extra)':' (não convergiu)')))});
+  const el=document.getElementById('calRes');el.style.display='block';el.innerHTML=msg.map(esc).join('<br>');changed();toast('Calibração concluída',2000)}
+function uncalibrate(){comps.filter(c=>c.type==='chiller'&&c.props.calId).forEach(ch=>{const r=byId(ch.props.calId);
+    if(r){const win=wires.find(w=>(w.ta===r.id&&w.tp===0)||(w.fa===r.id&&w.fp===0));const wout=wires.find(w=>(w.fa===r.id&&w.fp===1&&w.ta===ch.id)||(w.ta===r.id&&w.tp===1&&w.fa===ch.id));
+      if(win){if(win.ta===r.id){win.ta=ch.id;win.tp=0}else{win.fa=ch.id;win.fp=0}}
+      wires=wires.filter(w=>w!==wout);comps=comps.filter(c=>c.id!==r.id)}
+    delete ch.props.calId});
+  document.getElementById('calRes').style.display='none';changed();toast('Calibração removida',1500)}
 
 // ---------- simulação ----------
 let simT=null;
