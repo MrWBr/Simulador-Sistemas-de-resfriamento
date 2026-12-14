@@ -119,6 +119,9 @@ table.t th{color:#8b949e;font-weight:normal;font-size:10px}
 <div class="ci" data-type="cross"><b>Cruzeta</b> <i>4 portas</i></div>
 <div class="ci" data-type="elbow"><b>Cotovelo</b> <i>2 portas</i></div>
 <div class="ci" data-type="junc"><b>Nó / junção</b> <i>até 8 tubos</i></div>
+<h2>Instrumentos</h2>
+<div class="ci" data-type="dpm"><b>Medidor de ΔP</b> <i>ligue + e − em dois pontos</i></div>
+<div class="ci" data-type="gauge"><b>Manômetro</b> <i>pressão num ponto</i></div>
 <h2>Atalhos</h2>
 <div class="help"><b>R</b> rotacionar · <b>D</b> duplicar<br><b>Del</b> apagar · <b>Esc</b> cancelar<br><b>1/2/3</b> modos · <b>F</b> enquadrar<br><b>G</b> grid · roda = zoom<br><b>Tubo:</b> clique na origem, clique no grid para cada curva, clique no destino · <b>⌫</b> desfaz ponto</div>
 </div>
@@ -178,7 +181,7 @@ const FLUIDS={
   mpg30:{n:'Propilenoglicol 30% (~0 °C)',rho:1030,nu:5.5e-6,cp:3.80,pv:0.5},
   eth15:{n:'Etanol 15% vol (~-2 °C, congela ~-6 °C)',rho:980,nu:3.4e-6,cp:4.25,pv:1.0}};// propriedades aproximadas
 // Diâmetros internos aproximados — aço carbono Sch 40
-const PIPES=[['DN25 (1")',26.6],['DN32 (1¼")',35.1],['DN40 (1½")',40.9],['DN50 (2")',52.5],['DN65 (2½")',62.7],['DN80 (3")',77.9],['DN100 (4")',102.3],['DN125 (5")',128.2],['DN150 (6")',154.1],['DN200 (8")',202.7],['DN250 (10")',254.5],['DN300 (12")',303.2]];
+const PIPES=[['DN15 (½")',15.8],['DN20 (¾")',20.9],['DN25 (1")',26.6],['DN32 (1¼")',35.1],['DN40 (1½")',40.9],['DN50 (2")',52.5],['DN65 (2½")',62.7],['DN80 (3")',77.9],['DN100 (4")',102.3],['DN125 (5")',128.2],['DN150 (6")',154.1],['DN200 (8")',202.7],['DN250 (10")',254.5],['DN300 (12")',303.2]];
 const FITTING=new Set(['tee','cross','elbow','junc']);
 const TWO_PORT=new Set(['pump','chiller','load','fancoil','valve','resist','vauto']);
 var SIMT=0;// relógio da simulação (s)
@@ -354,12 +357,21 @@ const TC={
     draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-11,0);c.lineTo(11,0);c.moveTo(0,0);c.lineTo(0,11);c.stroke()}},
   cross:{w:24,h:24,color:'#8b949e',dn:'Cruzeta',ports:[[-12,0],[12,0],[0,-12],[0,12]],dp:{},
     draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-11,0);c.lineTo(11,0);c.moveTo(0,-11);c.lineTo(0,11);c.stroke()}},
+  dpm:{w:46,h:30,color:'#79c0ff',dn:'Medidor ΔP',ports:[[-23,0],[23,0]],dp:{unit:'kgf'},
+    draw:(c)=>{c.strokeStyle='#79c0ff';c.lineWidth=1.5;c.beginPath();c.roundRect(-16,-11,32,22,4);c.stroke();
+      c.fillStyle='#79c0ff';c.font='bold 9px Calibri';c.textAlign='center';c.textBaseline='middle';c.fillText('ΔP',0,0);
+      c.font='bold 8px Calibri';c.fillText('+',-20,-8);c.fillText('−',20,-8)}},
+  gauge:{w:28,h:30,color:'#79c0ff',dn:'Manômetro',ports:[[0,15]],dp:{unit:'kgf'},
+    draw:(c)=>{c.strokeStyle='#79c0ff';c.lineWidth=1.5;c.beginPath();c.arc(0,-2,11,0,7);c.stroke();
+      c.beginPath();c.moveTo(0,-2);c.lineTo(6,-8);c.stroke();c.beginPath();c.moveTo(0,9);c.lineTo(0,15);c.stroke()}},
   junc:{w:10,h:10,color:'#8b949e',dn:'Nó',ports:[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],dp:{},
     draw:(c)=>{c.fillStyle='#8b949e';c.beginPath();c.arc(0,0,3.5,0,7);c.fill()}},
   elbow:{w:20,h:20,color:'#8b949e',dn:'Cotovelo',ports:[[-10,0],[0,10]],dp:{},
     draw:(c)=>{c.strokeStyle='#8b949e';c.lineWidth=3;c.beginPath();c.moveTo(-9,0);c.lineTo(0,0);c.lineTo(0,9);c.stroke()}},
 };
-const PORTNAME={vauto:['Entrada','Saída'],v3:['Entrada','Saída A','Saída B'],pump:['Sucção','Recalque'],chiller:['Entrada (retorno)','Saída (gelada)'],load:['Entrada','Saída'],fancoil:['Entrada','Saída'],valve:['Entrada','Saída'],resist:['Entrada','Saída'],tank:['Conexão']};
+const INST=new Set(['dpm','gauge']);
+const UNITS={kpa:['kPa',1],kgf:['kgf/cm²',98.0665],bar:['bar',100],mca:['mca',null]};
+const PORTNAME={dpm:['Tomada + (alta)','Tomada − (baixa)'],gauge:['Tomada'],vauto:['Entrada','Saída'],v3:['Entrada','Saída A','Saída B'],pump:['Sucção','Recalque'],chiller:['Entrada (retorno)','Saída (gelada)'],load:['Entrada','Saída'],fancoil:['Entrada','Saída'],valve:['Entrada','Saída'],resist:['Entrada','Saída'],tank:['Conexão']};
 const newPipe=()=>({dn:'DN100 (4")',di:102.3,L:10,K:1.5,eps:0.045,n:1});
 </script>
 <script>
@@ -489,6 +501,7 @@ function addPtToWire(w,wx,wy){const segs=wireSegs(w);if(!segs)return;
   if(!w.pts)w.pts=[];w.pts.splice(bi,0,[sn(wx),sn(wy)]);selW=w;sel=null;toast('Ponto adicionado — arraste para ajustar');changed()}
 function finishWire(hit,wx,wy){const pi2=nearFreePort(hit,wx,wy);
   const extra=wirePts.length?{pts:wirePts.map(p=>[p[0],p[1]])}:{};
+  if(INST.has(hit.type)||INST.has(wireSrc.type))Object.assign(extra,{dn:'DN15 (½")',di:15.8,L:1,K:0});
   const w=addW(wireSrc,wireSrcP,hit,pi2,extra);selW=w;sel=null;toast(wireSrc.name+' → '+hit.name+' (edite o tubo no painel)');
   wireDrag=false;wireSrc=null;wirePts=[];changed()}
 function openRP(){if(window.innerWidth<=900)document.getElementById('rp').classList.add('open')}
@@ -574,6 +587,12 @@ function upP(){const el=document.getElementById('props');
     h+='<div class="row2">'+inp('ΔP nominal (kPa)','dpN',p.dpN,'1',P)+inp('@ vazão (m³/h)','qN',p.qN,'0.5',P)+'</div>';
     h+=inp('Carga térmica (kW)','kw',p.kw,'5',P);
     if(r.q!==undefined)h+='<div class="res">Vazão: <b>'+fmt(r.q)+' m³/h</b> ('+fmt(100*r.q/p.qN,0)+'% do nominal)<br>ΔP: <b>'+fmt(r.dp,1)+' kPa</b> · ΔT água: <b>'+fmt(r.dT,1)+' °C</b></div>';
+  } else if(INST.has(c.type)){
+    h+='<div class="prop"><label>Unidade</label><select onchange="sel.props.unit=this.value;changed()">'+Object.entries(UNITS).map(([k,u])=>'<option value="'+k+'"'+(p.unit===k?' selected':'')+'>'+u[0]+'</option>').join('')+'</select></div>';
+    const val=c.type==='dpm'?r.dp:r.p;
+    if(val===undefined)h+='<div class="res" style="color:#8b949e">'+(c.type==='dpm'?'Ligue a tomada + no ponto de pressão mais alta (ex.: entrada do evaporador) e a − no outro ponto, usando o modo Tubo. Pode ligar direto na porta de um componente.':'Ligue a tomada num ponto do circuito usando o modo Tubo.')+'</div>';
+    else h+='<div class="res">'+(c.type==='dpm'?'ΔP (+ menos −)':'Pressão manométrica')+':<br><b style="font-size:15px">'+fmtP(val,p.unit)+'</b><br>'+['kpa','kgf','bar','mca'].filter(u=>u!==p.unit).map(u=>fmtP(val,u)).join(' · ')+(c.type==='gauge'&&SOL&&SOL.noRef?'<br><span style="color:#8b949e">Sem tanque: pressão relativa.</span>':'')+'</div>';
+    h+='<div class="help" style="font-size:10px">As linhas tracejadas são tomadas de pressão: não passam vazão e não alteram o circuito.</div>';
   } else if(c.type==='vauto'){
     h+=inp('Kvs (m³/h @ 1 bar)','kvs',p.kvs,'1',P);
     h+='<div class="prop"><label>Modo</label><select onchange="sel.props.auto=this.value===\'1\';changed()"><option value="1"'+(p.auto?' selected':'')+'>Automático (temporizado)</option><option value="0"'+(!p.auto?' selected':'')+'>Manual</option></select></div>';
@@ -654,6 +673,9 @@ function drawTrend(){const can=document.getElementById('trend');if(!can||documen
   g.fillStyle='#6e7681';g.fillText('- - vazão mín.',W-Rr+6,10+ser.length*11)}
 window.addEventListener('resize',()=>setTimeout(drawTrend,50));
 
+function fmtP(kpa,unit){const u=UNITS[unit]||UNITS.kgf;if(kpa===undefined||isNaN(kpa))return '—';
+  if(unit==='mca')return fmt(kpa/(FLUIDS[fluidKey].rho*G/1000),2)+' mca';return fmt(kpa/u[1],unit==='kpa'?1:2)+' '+u[0]}
+
 // ---------- simulação ----------
 let simT=null;
 function changed(){upS();save();clearTimeout(simT);simT=setTimeout(simulate,30)}
@@ -677,6 +699,9 @@ function simulate(){
     else if(r.q>Qe*(p.speed||100)/100)r.state='fim';
     else if(f<0.3)r.state='min';
     else if(r.margin!==undefined&&r.margin<1.5)r.state='npsh'});
+  comps.forEach(c=>{if(c.type==='dpm'){const a=R.nodeP[c.id+':0'],b=R.nodeP[c.id+':1'];
+      const ok=portUsed(c.id,0)&&portUsed(c.id,1);R.comp[c.id]={dp:ok?a-b:undefined}}
+    else if(c.type==='gauge'){R.comp[c.id]={p:portUsed(c.id,0)?R.nodeP[c.id+':0']:undefined}}});
   const al=[];// [classe, texto]
   const pumps=comps.filter(c=>c.type==='pump'),chs=comps.filter(c=>c.type==='chiller'),loads=comps.filter(c=>c.type==='load'||c.type==='fancoil');
   if(!pumps.length&&comps.length)al.push(['sbd','Sem bomba no circuito']);
@@ -814,6 +839,9 @@ function render(){const d=DPR(),W=cv.width/d,H=cv.height/d;
   if(gridSnap&&zoom>0.4){const[gx0,gy0]=toW(0,0);const[gx1,gy1]=toW(W,H);cx.fillStyle='#161b22';
     for(let x=Math.floor(gx0/S)*S;x<gx1;x+=S)for(let y=Math.floor(gy0/S)*S;y<gy1;y+=S)cx.fillRect(x-.6,y-.6,1.2,1.2)}
   wires.forEach(w=>{const segs=wireSegs(w);if(!segs)return;const r=R.wire[w.id]||{},q=r.q||0,hf=Math.abs(q)>0.05,isS=selW===w;
+    {const A=byId(w.fa),B=byId(w.ta);if((A&&INST.has(A.type))||(B&&INST.has(B.type))){
+      if(isS){cx.strokeStyle='#ffffff60';cx.lineWidth=5;path(segs);cx.stroke()}
+      cx.strokeStyle='#79c0ff90';cx.lineWidth=1.2;cx.setLineDash([4,3]);path(segs);cx.stroke();cx.setLineDash([]);return}}
     const v=r.v||0,use=r.use||0,col=!hf?'#30363d':use>1?'#f85149':use>0.83?'#d29922':'#2f81f7';
     if(hf&&use>1){cx.strokeStyle='rgba(248,81,73,'+(0.25+0.25*Math.sin(t*4))+')';cx.lineWidth=1.5+w.di/45+8;cx.lineCap='round';cx.lineJoin='round';path(segs);cx.stroke()}
     const lw=1.5+w.di/45;
@@ -861,6 +889,11 @@ function render(){const d=DPR(),W=cv.width/d,H=cv.height/d;
       if(TWO_PORT.has(c.type)&&idx===0&&mode!=='wire'){cx.fillStyle='#ffffff50';cx.font='7px Calibri';cx.textAlign='center';cx.textBaseline='middle'}});
     cx.restore();
     if(!FITTING.has(c.type)||isSel){cx.font='bold 8px Calibri,Arial';cx.fillStyle=cfg.color;cx.textAlign='center';cx.textBaseline='top';
+      if(INST.has(c.type)){const val=c.type==='dpm'?r&&r.dp:r&&r.p;const txt=val===undefined?'ligue as tomadas':fmtP(val,c.props.unit)+(c.type==='gauge'&&SOL&&SOL.noRef?' (rel.)':'');
+        cx.font='bold 9px Calibri';const tw=cx.measureText(txt).width+8;const yb=c.y+((c.rot||0)%180?cfg.w/2:hh)+4;
+        cx.fillStyle='#0d1117';cx.fillRect(c.x-tw/2,yb,tw,13);cx.strokeStyle='#79c0ff';cx.lineWidth=1;cx.strokeRect(c.x-tw/2,yb,tw,13);
+        cx.fillStyle='#e6edf3';cx.textAlign='center';cx.textBaseline='top';cx.fillText(txt,c.x,yb+2);
+        cx.font='8px Calibri';cx.fillStyle='#79c0ff';cx.fillText(c.name,c.x,yb+15);return}
       let lab=c.name+(r&&TWO_PORT.has(c.type)&&c.type!=='valve'&&c.type!=='resist'&&c.type!=='vauto'?' · '+fmt(Math.abs(r.q),1)+' m³/h':'');
       if(c.type==='vauto')lab+=' · '+(vautoOpen(c.props)?'aberta':'fechada')+(c.props.auto?' '+fmt(cycleLeft(c.props.tOn,c.props.tOff,c.props.off0,SIMT),0)+' s':'');
       if(c.type==='v3')lab+=' · '+(c.props.auto?(v3Pos(c.props)>50?'A':'B')+' '+fmt(cycleLeft(c.props.tA,c.props.tB,c.props.off0,SIMT),0)+' s':fmt(c.props.pos,0)+'% A');
