@@ -512,11 +512,11 @@ cv.addEventListener('dblclick',e=>{const[sx,sy]=evW(e);const[wx,wy]=toW(sx,sy);c
   if(!hit&&mode==='select'){const w=hitW(wx,wy);if(w){addPtToWire(w,wx,wy);return}}
   if(hit){sel=hit;selW=null;upP();openRP();const i=document.querySelector('#props input');if(i){i.focus();i.select()}}});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;
+document.addEventListener('keydown',e=>{const tg=e.target;if(['INPUT','SELECT','TEXTAREA'].includes(tg.tagName)||tg.isContentEditable||editingProps())return;
   if(e.key==='Escape'){placingType=null;wireDrag=false;wireSrc=null;wirePts=[];sel=null;selW=null;document.querySelectorAll('.ci').forEach(el=>el.classList.remove('sel'));cv.style.cursor='default';upP()}
   else if(e.key==='r'||e.key==='R')rotSel();
   else if(e.key==='Backspace'&&wireSrc){if(wirePts.length)wirePts.pop();else{wireDrag=false;wireSrc=null}}
-  else if(e.key==='Delete'||e.key==='Backspace'){if(sel)delComp(sel);else if(selW){wires=wires.filter(w=>w!==selW);selW=null;changed()}}
+  else if(e.key==='Delete'){if(sel)delComp(sel);else if(selW){wires=wires.filter(w=>w!==selW);selW=null;changed()}}
   else if(e.key==='1')setMode('select');else if(e.key==='2')setMode('wire');else if(e.key==='3')setMode('delete');
   else if(e.key==='d'||e.key==='D'){if(sel){sel=addC(sel.type,sel.x+S*3,sel.y,sel.name+' cp',{...sel.props},sel.rot);changed()}}
   else if(e.key==='f'||e.key==='F')fitV();
@@ -541,7 +541,7 @@ function ctxA(a){document.getElementById('ctxM').style.display='none';if(!ctxT)r
 
 // ---------- painel de propriedades ----------
 function inp(label,key,val,step,obj){return '<div class="prop"><label>'+label+'</label><input type="number" step="'+(step||'any')+'" value="'+val+'" onchange="'+obj+'.'+key+'=+this.value;changed()"></div>'}
-function upP(){const el=document.getElementById('props');
+function upP(target){const el=target||document.getElementById('props');if(!target)el.dataset.key=sel?'c'+sel.id:selW?'w'+selW.id:'';
   if(selW){const w=selW,r=R.wire[w.id]||{};const a=byId(w.fa),b=byId(w.ta);
     let h='<div class="res"><b>Tubo</b> '+esc(a?a.name:'?')+' → '+esc(b?b.name:'?')+'</div>';
     h+='<div class="prop"><label>Diâmetro nominal</label><select onchange="setDN(this.value)">';
@@ -560,7 +560,7 @@ function upP(){const el=document.getElementById('props');
     el.innerHTML=h;return}
   if(!sel){el.innerHTML='<span style="color:#6e7681">Selecione um componente ou tubo</span>';return}
   const c=sel,p=c.props,r=R.comp[c.id]||{};
-  let h='<div class="prop"><label>Nome</label><input value="'+esc(c.name)+'" onchange="sel.name=this.value;changed()"></div>';
+  let h='<div class="prop"><label>Nome</label><input value="'+esc(c.name)+'" oninput="sel.name=this.value" onchange="sel.name=this.value;changed()" onkeydown="if(event.key===\'Enter\')this.blur()"></div>';
   h+='<div class="prop"><label>Rotação</label><select onchange="sel.rot=+this.value;changed()">';
   [0,90,180,270].forEach(d=>h+='<option value="'+d+'"'+(c.rot===d?' selected':'')+'>'+d+'°</option>');h+='</select></div>';
   const P='sel.props';
@@ -621,7 +621,7 @@ function upP(){const el=document.getElementById('props');
   if(R.nodeP&&TC[c.type].ports.length){h+='<div class="res">';TC[c.type].ports.forEach((_,i)=>{const pn=R.nodeP[c.id+':'+i];
     h+=((PORTNAME[c.type]||[])[i]||'Porta '+(i+1))+': <b>'+fmt(pn,0)+' kPa</b> ('+fmt(pn/98.07,2)+' kgf/cm²)'+(SOL&&SOL.noRef?' (rel.)':'')+'<br>'});h+='</div>'}
   el.innerHTML=h;
-  if(c.type==='pump')drawPumpCurve(c);
+  if(c.type==='pump'&&!target)drawPumpCurve(c);
 }
 function setDN(v){if(v==='custom'){selW.dn='custom'}else{const d=PIPES.find(p=>p[0]===v);selW.dn=v;selW.di=d[1]}changed()}
 const kPa1m=()=>FLUIDS[fluidKey].rho*G/1000;
@@ -650,7 +650,7 @@ function resetTime(){SIMT=0;HIST=[];lastSig=autoSig();simulate()}
 function fmtClock(t){t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=t%60;return [h,m,s].map(v=>String(v).padStart(2,'0')).join(':')}
 function tick(ts){if(PLAY){if(lastTs!==null)SIMT+=Math.min(1,(ts-lastTs)/1000)*SPEED;lastTs=ts;
     const sg=autoSig();if(sg!==lastSig){lastSig=sg;simulate()}else if(ts-lastRec>500){lastRec=ts;recordTrend()}
-    if(sel&&(sel.type==='vauto'||sel.type==='v3')&&!(document.activeElement&&['INPUT','SELECT'].includes(document.activeElement.tagName))&&Math.floor(SIMT)!==tick._s){tick._s=Math.floor(SIMT);upP()}}
+    if(sel&&(sel.type==='vauto'||sel.type==='v3')&&Math.floor(SIMT)!==tick._s){tick._s=Math.floor(SIMT);safeUpP()}}
   else lastTs=null;
   const ck=document.getElementById('bClock');if(ck)ck.textContent=fmtClock(SIMT)}
 function trendSeries(){return comps.filter(c=>c.type==='chiller'||c.type==='vauto'||c.type==='v3')}
@@ -751,9 +751,18 @@ function simulate(){
   document.getElementById('bD').innerHTML=document.getElementById('rD').innerHTML;
   document.getElementById('bLoss').innerHTML=document.getElementById('rLoss').innerHTML;
   recordTrend();
-  upCmp();if(!(document.activeElement&&document.activeElement.type==='range'))upP();else refreshRes();
+  upCmp();safeUpP();
 }
-function refreshRes(){/* mantém o painel durante o arraste do slider */}
+function refreshRes(){}
+let pendingUP=false;
+function editingProps(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('#props')&&['INPUT','SELECT','TEXTAREA'].includes(a.tagName))}
+function safeUpP(){const el=document.getElementById('props'),key=sel?'c'+sel.id:selW?'w'+selW.id:'';
+  // mesma seleção: troca só os blocos de resultado e mantém os campos (não perde foco nem clique)
+  if(key&&el.dataset.key===key){const tmp=document.createElement('div');upP(tmp);
+    const a=el.querySelectorAll('.res'),b=tmp.querySelectorAll('.res');
+    if(a.length===b.length){a.forEach((n,i)=>n.replaceWith(b[i]));if(sel&&sel.type==='pump')drawPumpCurve(sel);pendingUP=false;return}}
+  if(editingProps()){pendingUP=true;return}pendingUP=false;upP()}
+document.getElementById('props').addEventListener('focusout',()=>setTimeout(()=>{if(pendingUP&&!editingProps())safeUpP()},0));
 function wName(w){const a=byId(w.fa),b=byId(w.ta);return (a?a.name:'?')+'→'+(b?b.name:'?')}
 
 // ---------- comparação de cenários ----------
